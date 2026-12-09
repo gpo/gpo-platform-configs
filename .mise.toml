@@ -21,6 +21,52 @@ run = '''
   ./scripts/tfall.sh ${usage_args}
 '''
 
+[tasks."tf:init"]
+description = "Run 'tofu init' in every stack, in parallel (mise run tf:init --jobs 7)."
+depends = ["tf:init:*"]
+
+[tasks."tf:init:app-stage"]
+description = "Run 'tofu init' in tf/app/stage."
+dir = "tf/app/stage"
+env.TF_REGISTRY_CLIENT_TIMEOUT = "60"
+run = "tofu init -input=false"
+
+[tasks."tf:init:app-prod"]
+description = "Run 'tofu init' in tf/app/prod."
+dir = "tf/app/prod"
+env.TF_REGISTRY_CLIENT_TIMEOUT = "60"
+run = "tofu init -input=false"
+
+[tasks."tf:init:bootstrap-stage"]
+description = "Run 'tofu init' in tf/bootstrap/stage."
+dir = "tf/bootstrap/stage"
+env.TF_REGISTRY_CLIENT_TIMEOUT = "60"
+run = "tofu init -input=false"
+
+[tasks."tf:init:bootstrap-prod"]
+description = "Run 'tofu init' in tf/bootstrap/prod."
+dir = "tf/bootstrap/prod"
+env.TF_REGISTRY_CLIENT_TIMEOUT = "60"
+run = "tofu init -input=false"
+
+[tasks."tf:init:infra-stage"]
+description = "Run 'tofu init' in tf/infra/stage."
+dir = "tf/infra/stage"
+env.TF_REGISTRY_CLIENT_TIMEOUT = "60"
+run = "tofu init -input=false"
+
+[tasks."tf:init:infra-prod"]
+description = "Run 'tofu init' in tf/infra/prod."
+dir = "tf/infra/prod"
+env.TF_REGISTRY_CLIENT_TIMEOUT = "60"
+run = "tofu init -input=false"
+
+[tasks."tf:init:infra-singletons"]
+description = "Run 'tofu init' in tf/infra/singletons."
+dir = "tf/infra/singletons"
+env.TF_REGISTRY_CLIENT_TIMEOUT = "60"
+run = "tofu init -input=false"
+
 [tasks.genk8s]
 description = "Transform TF outputs into K8s YAMLs"
 run = [{tasks = [
