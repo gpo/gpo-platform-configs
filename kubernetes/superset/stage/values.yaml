@@ -1,4 +1,4 @@
-# genk8s:hash=aa3beb921157cff0b63f14d00ebc09ab
+# genk8s:hash=14141490722de8f4971f07929b3e53af
 # +argocd:skip-file-rendering
 postgresql:
   enabled: false
