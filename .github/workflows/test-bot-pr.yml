@@ -1,0 +1,30 @@
+name: Test bot PR attribution
+
+on:
+  pull_request:
+    paths: [.github/workflows/test-bot-pr.yml]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  open-bot-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c claude/test-bot-pr-target
+          echo "test" > .bot-pr-test
+          git add .bot-pr-test
+          git commit -m "Test: bot PR attribution (do not merge)"
+          git push origin claude/test-bot-pr-target
+          gh pr create --base main --head claude/test-bot-pr-target \
+            --title "Test: bot PR attribution (do not merge)" \
+            --body "Opened by a workflow to check whether require_extra_approval_for_unattributed_changes blocks bot PRs. Will be closed."
