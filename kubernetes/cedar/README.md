@@ -1,6 +1,6 @@
 # Cedar
 
-Cedar, the Tax Receipts & Contributions tool, from `gpo/cedar` (`apps/tax-receipts/`). One StatefulSet pod runs the `api` and `web` containers; PostgreSQL is a CNPG cluster; receipt PDFs live on the pod's PVC. Images are built by hand from that repo and pushed with the `staging` tag. The app's own deploy notes are `apps/tax-receipts/DEPLOY.md` in `gpo/cedar`.
+Cedar, the Tax Receipts & Contributions tool, from `gpo/cedar` (`apps/cedar/`). One StatefulSet pod runs the `api` and `web` containers; PostgreSQL is a CNPG cluster; receipt PDFs live on the pod's PVC. Images are built by hand from that repo and pushed with the `staging` tag. The app's own deploy notes are `apps/cedar/DEPLOY.md` in `gpo/cedar`.
 
 Every command below targets stage. Set up access once:
 
@@ -17,7 +17,7 @@ From the root of a `gpo/cedar` checkout at the commit to ship. `--platform=linux
 REGISTRY=northamerica-northeast2-docker.pkg.dev/gpo-eng-stage/gpo
 SHA=$(git rev-parse --short HEAD)
 for target in api api-tools web; do
-  docker buildx build --platform=linux/amd64 --file=apps/tax-receipts/Dockerfile --target="${target}" \
+  docker buildx build --platform=linux/amd64 --file=apps/cedar/Dockerfile --target="${target}" \
     --build-arg="GIT_SHA=${SHA}" \
     --tag="${REGISTRY}/cedar-${target}:staging" --tag="${REGISTRY}/cedar-${target}:${SHA}" --push .
 done
