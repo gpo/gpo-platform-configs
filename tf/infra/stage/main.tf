@@ -14,3 +14,10 @@ module "gar" {
     google = google.gpo_eng
   }
 }
+
+module "github_oidc" {
+  source = "../../modules/infra/gcp/github_oidc"
+  providers = {
+    google = google.gpo_eng
+  }
+}
