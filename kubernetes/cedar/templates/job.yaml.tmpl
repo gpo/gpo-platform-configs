@@ -1,9 +1,9 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: tax-receipts-migration
+  name: cedar-migration
   labels:
-    app: tax-receipts-migration
+    app: cedar-migration
 spec:
   template:
     spec:
@@ -11,15 +11,15 @@ spec:
       containers:
       - name: api-tools
         imagePullPolicy: Always
-        image: ${image_repository_uri}/tax-receipts-api-tools:staging
+        image: ${image_repository_uri}/cedar-api-tools:staging
         envFrom:
         - configMapRef:
-            name: tax-receipts-env
+            name: cedar-env
         - secretRef:
-            name: tax-receipts-session
+            name: cedar-session
         env:
         - name: DATABASE_URL
           valueFrom:
             secretKeyRef:
-              name: tax-receipts-app
+              name: cedar-app
               key: uri

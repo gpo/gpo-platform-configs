@@ -5,8 +5,8 @@ module "drupal" {
   environment = local.environment
 }*/
 
-module "tax_receipts" {
-  source             = "../../modules/app/tax-receipts"
+module "cedar" {
+  source             = "../../modules/app/cedar"
   cloudflare_zone    = data.terraform_remote_state.infra.outputs.cloudflare_zone_gpo_tools
   ingress_ip_address = data.terraform_remote_state.infra.outputs.gke_ingress_ip
   providers = {
@@ -79,4 +79,9 @@ module "cert_manager" {
   providers = {
     google = google.gpo_eng
   }
+}
+
+moved {
+  from = module.tax_receipts
+  to   = module.cedar
 }
