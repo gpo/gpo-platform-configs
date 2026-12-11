@@ -1,0 +1,30 @@
+# gpo/gpo-monolith CI restarts the app after pushing :staging; the pod pulls
+# the new image because imagePullPolicy is Always. The subject is the GCP
+# service account from tf/modules/app/cedar/ci.tf, which GKE maps to a
+# Kubernetes user by its email.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ci-restart
+  namespace: cedar
+rules:
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list", "delete"]
+- apiGroups: ["apps"]
+  resources: ["statefulsets"]
+  verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ci-restart
+  namespace: cedar
+subjects:
+- kind: User
+  name: cedar-ci@gpo-eng-stage.iam.gserviceaccount.com
+  apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: ci-restart
+  apiGroup: rbac.authorization.k8s.io
