@@ -1,4 +1,4 @@
-# genk8s:hash=aa7478813a33f8950c7a720d5b2266e0
+# genk8s:hash=22991cee4e2d616fdf27639329221610
 kind: HTTPRoute
 apiVersion: gateway.networking.k8s.io/v1
 metadata:
@@ -9,16 +9,23 @@ metadata:
 spec:
   # this connects us to the gateway
   parentRefs:
-  - kind: Gateway
+  - group: gateway.networking.k8s.io
+    kind: Gateway
     name: gpotools
     namespace: gateway
     sectionName: tls-tools
   hostnames:
   - "cedar.gpotoolsstage.ca"
   rules:
+  # The API server fills in group, weight, and the PathPrefix match; writing
+  # them here keeps ArgoCD from reporting the route OutOfSync.
   - matches:
+    - path:
+        type: PathPrefix
+        value: /
     backendRefs:
     - group: ""
       kind: Service
       name: cedar
       port: 8080
+      weight: 1
