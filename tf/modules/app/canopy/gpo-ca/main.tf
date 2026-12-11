@@ -7,5 +7,5 @@ resource "google_project_service" "drive" {
 # applications shared drive, granted in Drive.
 resource "google_service_account" "candidate_applications" {
   account_id   = "gpo-ca-candapp"
-  display_name = "gpo.ca candidate applications"
+  display_name = "gpo.ca candidate applications ${var.environment}"
 }
