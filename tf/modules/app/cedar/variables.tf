@@ -10,5 +10,5 @@ variable "cloudflare_zone" {
 
 variable "github_workload_identity_pool_name" {
   type        = string
-  description = "Workload Identity pool that gpo/gpo-monolith CI authenticates through."
+  description = "Workload Identity pool that gpo/cedar CI authenticates through."
 }
