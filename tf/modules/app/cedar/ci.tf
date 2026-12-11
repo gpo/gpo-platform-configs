@@ -1,17 +1,17 @@
 data "google_client_config" "current" {}
 
-# gpo/gpo-monolith CI pushes Cedar images and restarts the pod as this
+# gpo/cedar CI pushes Cedar images and restarts the pod as this
 # account. Inside the cluster it may only do what the RoleBinding in
 # kubernetes/cedar/resources allows.
 resource "google_service_account" "ci" {
   account_id   = "cedar-ci"
-  display_name = "Cedar CI in gpo/gpo-monolith"
+  display_name = "Cedar CI in gpo/cedar"
 }
 
 resource "google_service_account_iam_member" "ci_github" {
   service_account_id = google_service_account.ci.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${var.github_workload_identity_pool_name}/attribute.repository/gpo/gpo-monolith"
+  member             = "principalSet://iam.googleapis.com/${var.github_workload_identity_pool_name}/attribute.repository/gpo/cedar"
 }
 
 resource "google_project_iam_member" "ci_registry_writer" {

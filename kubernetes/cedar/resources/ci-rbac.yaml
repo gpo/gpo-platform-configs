@@ -1,4 +1,4 @@
-# gpo/gpo-monolith CI restarts the app after pushing :staging; the pod pulls
+# gpo/cedar CI restarts the app after pushing :staging; the pod pulls
 # the new image because imagePullPolicy is Always. The subject is the GCP
 # service account from tf/modules/app/cedar/ci.tf, which GKE maps to a
 # Kubernetes user by its email.

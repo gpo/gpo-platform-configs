@@ -1,6 +1,6 @@
 # Cedar
 
-Cedar, the Tax Receipts & Contributions tool, from `gpo/gpo-monolith` (`apps/tax-receipts/`). One StatefulSet pod runs the `api` and `web` containers; PostgreSQL is a CNPG cluster; receipt PDFs live on the pod's PVC. Images are built by hand from the monolith and pushed with the `staging` tag. The app's own deploy notes are `apps/tax-receipts/DEPLOY.md` in the monolith.
+Cedar, the Tax Receipts & Contributions tool, from `gpo/cedar` (`apps/tax-receipts/`). One StatefulSet pod runs the `api` and `web` containers; PostgreSQL is a CNPG cluster; receipt PDFs live on the pod's PVC. Images are built by hand from that repo and pushed with the `staging` tag. The app's own deploy notes are `apps/tax-receipts/DEPLOY.md` in `gpo/cedar`.
 
 Every command below targets stage. Set up access once:
 
@@ -11,7 +11,7 @@ gcloud auth configure-docker northamerica-northeast2-docker.pkg.dev
 
 ## Ship a new version
 
-From the root of a `gpo/gpo-monolith` checkout at the commit to ship. `--platform=linux/amd64` matters on Apple Silicon: an arm64 image fails on the GKE nodes.
+From the root of a `gpo/cedar` checkout at the commit to ship. `--platform=linux/amd64` matters on Apple Silicon: an arm64 image fails on the GKE nodes.
 
 ```sh
 REGISTRY=northamerica-northeast2-docker.pkg.dev/gpo-eng-stage/gpo
