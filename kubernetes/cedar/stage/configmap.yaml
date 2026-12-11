@@ -5,4 +5,4 @@ data:
 kind: ConfigMap
 metadata:
   # this configmap is for things that are 1) static 2) not secret and 3) differ between prod / stage
-  name: tax-receipts-env
+  name: cedar-env

@@ -1,15 +1,14 @@
-# genk8s:hash=cd0896fd5afbb4daa8f016d308a76ba2
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: tax-receipts-app
+  name: cedar-app
   labels:
-    app: tax-receipts-app
+    app: cedar-app
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: tax-receipts
+      app: cedar
   volumeClaimTemplates:
   - metadata:
       name: receipts
@@ -22,7 +21,7 @@ spec:
   template:
     metadata:
       labels:
-        app: tax-receipts
+        app: cedar
     spec:
       # the api image runs as `node` (uid 1000); without this the PVC mounts
       # root-owned and receipt PDFs fail to write
@@ -31,22 +30,22 @@ spec:
       containers:
       - name: api
         imagePullPolicy: Always
-        image: northamerica-northeast2-docker.pkg.dev/gpo-eng-stage/gpo/tax-receipts-api:staging
+        image: ${image_repository_uri}/cedar-api:staging
         envFrom:
         - configMapRef:
-            name: tax-receipts-env
+            name: cedar-env
         - secretRef:
-            name: tax-receipts-session
+            name: cedar-session
         env:
         - name: DATABASE_URL
           valueFrom:
             secretKeyRef:
-              name: tax-receipts-app
+              name: cedar-app
               key: uri
         - name: TRUST_PROXY
           value: "true"
         - name: PUBLIC_WEB_URL
-          value: "https://tax.gpotoolsstage.ca"
+          value: "https://${hostname}"
         - name: ARTIFACT_STORAGE_DIR
           value: "/data/artifacts"
         readinessProbe:
@@ -58,7 +57,7 @@ spec:
           mountPath: /data
       - name: web
         imagePullPolicy: Always
-        image: northamerica-northeast2-docker.pkg.dev/gpo-eng-stage/gpo/tax-receipts-web:staging
+        image: ${image_repository_uri}/cedar-web:staging
         env:
         - name: API_UPSTREAM
           value: http://localhost:3000

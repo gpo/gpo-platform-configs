@@ -77,7 +77,7 @@ run = [{tasks = [
  "external-secrets:genk8s",
  "gateway:genk8s",
  "canopy:genk8s",
- "tax-receipts:genk8s"
+ "cedar:genk8s"
 ]}]
 
 [tasks.render]
@@ -89,9 +89,9 @@ run = [{tasks = [
   "superset:render",
 ]}]
 
-[tasks."tax-receipts:genk8s"]
-description = "Transform TF outputs into k8s manifests for tax-receipts."
-dir = "kubernetes/tax-receipts"
+[tasks."cedar:genk8s"]
+description = "Transform TF outputs into k8s manifests for cedar."
+dir = "kubernetes/cedar"
 run = "../../scripts/genk8s.sh"
 
 [tasks."canopy:genk8s"]

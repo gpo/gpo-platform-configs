@@ -2,8 +2,8 @@
 kind: HTTPRoute
 apiVersion: gateway.networking.k8s.io/v1
 metadata:
-  name: tax-receipts
-  namespace: tax-receipts
+  name: cedar
+  namespace: cedar
   labels:
     gateway: gpogear
 spec:
@@ -14,11 +14,11 @@ spec:
     namespace: gateway
     sectionName: tls-tools
   hostnames:
-  - "tax.gpotoolsstage.ca"
+  - "cedar.gpotoolsstage.ca"
   rules:
   - matches:
     backendRefs:
     - group: ""
       kind: Service
-      name: tax-receipts
+      name: cedar
       port: 8080

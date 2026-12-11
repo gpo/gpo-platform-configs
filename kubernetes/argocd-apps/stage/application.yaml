@@ -2,20 +2,20 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: tax-receipts
+  name: cedar
   namespace: argocd
   finalizers:
   - resources-finalizer.argocd.argoproj.io
 spec:
   destination:
-    namespace: tax-receipts
+    namespace: cedar
     server: https://kubernetes.default.svc
   project: default
   sources:
-  - path: kubernetes/tax-receipts/resources
+  - path: kubernetes/cedar/resources
     repoURL: https://github.com/gpo/gpo-platform-configs
     targetRevision: HEAD
-  - path: kubernetes/tax-receipts/stage
+  - path: kubernetes/cedar/stage
     repoURL: https://github.com/gpo/gpo-platform-configs
     targetRevision: HEAD
   syncPolicy:
