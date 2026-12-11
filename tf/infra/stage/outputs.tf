@@ -23,3 +23,11 @@ output "gke_vpc_network_name" {
 output "image_repository_uri" {
   value = module.gar.repository_uri
 }
+
+output "github_workload_identity_pool_name" {
+  value = module.github_oidc.pool_name
+}
+
+output "github_workload_identity_provider_name" {
+  value = module.github_oidc.provider_name
+}
