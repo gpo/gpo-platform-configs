@@ -8,16 +8,23 @@ metadata:
 spec:
   # this connects us to the gateway
   parentRefs:
-  - kind: Gateway
+  - group: gateway.networking.k8s.io
+    kind: Gateway
     name: gpotools
     namespace: gateway
     sectionName: tls-tools
   hostnames:
   - "${hostname}"
   rules:
+  # The API server fills in group, weight, and the PathPrefix match; writing
+  # them here keeps ArgoCD from reporting the route OutOfSync.
   - matches:
+    - path:
+        type: PathPrefix
+        value: /
     backendRefs:
     - group: ""
       kind: Service
       name: cedar
       port: 8080
+      weight: 1

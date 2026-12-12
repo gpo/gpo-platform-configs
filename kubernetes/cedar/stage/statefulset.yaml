@@ -1,4 +1,4 @@
-# genk8s:hash=cd0896fd5afbb4daa8f016d308a76ba2
+# genk8s:hash=d46452c577538c6e6bdf4fafdbbd77d7
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
