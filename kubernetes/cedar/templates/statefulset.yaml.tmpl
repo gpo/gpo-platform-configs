@@ -27,6 +27,23 @@ spec:
       # root-owned and receipt PDFs fail to write
       securityContext:
         fsGroup: 1000
+      # Applies pending Prisma migrations before the api starts, on every pod
+      # start; a no-op when the schema is current.
+      initContainers:
+      - name: migrate
+        imagePullPolicy: Always
+        image: ${image_repository_uri}/cedar-api-tools:staging
+        envFrom:
+        - configMapRef:
+            name: cedar-env
+        - secretRef:
+            name: cedar-session
+        env:
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: cedar-app
+              key: uri
       containers:
       - name: api
         imagePullPolicy: Always

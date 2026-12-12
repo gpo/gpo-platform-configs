@@ -1,6 +1,6 @@
 # Cedar
 
-Cedar, the Tax Receipts & Contributions tool, from `gpo/cedar` (`apps/cedar/`). One StatefulSet pod runs the `api` and `web` containers; PostgreSQL is a CNPG cluster; receipt PDFs live on the pod's PVC. Images are built by hand from that repo and pushed with the `staging` tag. The app's own deploy notes are `apps/cedar/DEPLOY.md` in `gpo/cedar`.
+Cedar, the Tax Receipts & Contributions tool, from `gpo/cedar` (`apps/cedar/`). One StatefulSet pod runs the `api` and `web` containers; PostgreSQL is a CNPG cluster; receipt PDFs live on the pod's PVC. `gpo/cedar` CI builds and pushes the images with the `staging` tag on every merge to `main`, then deletes the pod; the new pod pulls `staging` and its `migrate` init container applies pending Prisma migrations before the api starts. The app's own deploy notes are `apps/cedar/DEPLOY.md` in `gpo/cedar`.
 
 Every command below targets stage. Set up access once:
 
@@ -9,9 +9,9 @@ gcloud container clusters get-credentials gpo-stage --zone=northamerica-northeas
 gcloud auth configure-docker northamerica-northeast2-docker.pkg.dev
 ```
 
-## Ship a new version
+## Ship a new version by hand
 
-From the root of a `gpo/cedar` checkout at the commit to ship. `--platform=linux/amd64` matters on Apple Silicon: an arm64 image fails on the GKE nodes.
+CI does this on every merge; by hand, from the root of a `gpo/cedar` checkout at the commit to ship. `--platform=linux/amd64` matters on Apple Silicon: an arm64 image fails on the GKE nodes.
 
 ```sh
 REGISTRY=northamerica-northeast2-docker.pkg.dev/gpo-eng-stage/gpo
@@ -23,18 +23,16 @@ for target in api api-tools web; do
 done
 ```
 
-Migrate, then restart the app so both containers pull the new `staging` images. Jobs are immutable, so the migration Job is deleted and re-created:
+Restart the app so the pod pulls the new `staging` images; the `migrate` init container applies migrations first:
 
 ```sh
-kubectl --namespace=cedar delete job cedar-migration --ignore-not-found
-kubectl --namespace=cedar apply --filename=kubernetes/cedar/stage/job.yaml
-kubectl --namespace=cedar wait --for=condition=complete job/cedar-migration --timeout=5m
-kubectl --namespace=cedar apply --filename=kubernetes/cedar/stage/statefulset.yaml
-kubectl --namespace=cedar rollout restart statefulset/cedar-app
+kubectl --namespace=cedar delete pod cedar-app-0
 kubectl --namespace=cedar rollout status statefulset/cedar-app
 curl https://cedar.gpotoolsstage.ca/api/version   # gitSha must equal ${SHA}
 curl https://cedar.gpotoolsstage.ca/version.json  # same, for the SPA
 ```
+
+If the pod is stuck in `Init`, the migration failed: `kubectl --namespace=cedar logs cedar-app-0 --container=migrate`.
 
 ## Load the mock data
 
