@@ -47,3 +47,12 @@ module "cert_manager" {
     google = google.gpo_eng
   }
 }
+
+# Calls canopy's gpo-ca submodule directly: canopy itself is not deployed to prod.
+module "gpo_ca" {
+  source      = "../../modules/app/canopy/gpo-ca"
+  environment = local.environment
+  providers = {
+    google = google.gpo_eng
+  }
+}
