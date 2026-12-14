@@ -6,6 +6,6 @@ resource "google_project_service" "drive" {
 # No project roles: its only access is Content manager on the candidate
 # applications shared drive, granted in Drive.
 resource "google_service_account" "candidate_applications" {
-  account_id   = "gpo-ca-candapp-${var.environment}"
+  account_id   = "gpo-ca-candapp"
   display_name = var.environment == "prod" ? "gpo.ca candidate applications" : "gpo.ca candidate applications ${var.environment}"
 }
