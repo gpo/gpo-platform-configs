@@ -85,7 +85,7 @@ for environ in $ENVIRONS; do
     # before hashing so a new tag re-renders.
     images_file="${environ}/images.env"
     if [[ -f "${images_file}" ]]; then
-      all_env_vars=$(printf '%s\n%s\n' "${all_env_vars}" "$(grep -v '^#' "${images_file}")")
+      all_env_vars=$(printf '%s\n%s\n' "${all_env_vars}" "$(grep -v '^#' "${images_file}" || true)")
 
       # envsubst renders an unset variable as an empty string, which would
       # deploy an image with no tag.
