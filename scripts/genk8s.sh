@@ -81,6 +81,22 @@ for environ in $ENVIRONS; do
 
     all_env_vars=$(printf '%s\n%s\n' "${tf_env_vars}" "${secret_env_vars}")
 
+    # images.env pins the image tag per environment; it joins the inputs
+    # before hashing so a new tag re-renders.
+    images_file="${environ}/images.env"
+    if [[ -f "${images_file}" ]]; then
+      all_env_vars=$(printf '%s\n%s\n' "${all_env_vars}" "$(grep -v '^#' "${images_file}" || true)")
+
+      # envsubst renders an unset variable as an empty string, which would
+      # deploy an image with no tag.
+      for var in $(envsubst --variables "$(cat "${template_path}")"); do
+        if ! grep -q "^${var}=" <<<"${all_env_vars}"; then
+          echo "${template_path}: \${${var}} is not set for ${environ}" >&2
+          exit 1
+        fi
+      done
+    fi
+
     # compute a hash of all inputs as well as the template body - if none of these things change, we don't need to re-render
     env_hash=$(md5sum <<<"${all_env_vars}" | awk '{print $1}')
     template_hash=$(md5sum "${template_path}" | awk '{print $1}')
