@@ -84,17 +84,18 @@ jobs:
           set -euo pipefail
           branch="promote/cedar-$SHA"
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          # A re-run must not replace a branch someone has already rendered on.
+          if [[ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]]; then
+            echo "PR for $branch is already open; images are in prod, nothing else to do"
+            exit 0
+          fi
           printf '# promoted by %s\nCEDAR_IMAGE_TAG=%s\n' "$run_url" "$SHA" > kubernetes/cedar/prod/images.env
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$branch"
           git add kubernetes/cedar/prod/images.env
           git commit --message="Cedar: promote ${SHA:0:7} to prod"
-          git push --force origin "$branch"
-          if [[ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]]; then
-            echo "PR for $branch is already open"
-            exit 0
-          fi
+          git push origin "$branch"
           {
             echo "Promotes gpo/cedar [\`${SHA:0:7}\`](https://github.com/gpo/cedar/commit/$SHA) to prod. Run: $run_url"
             echo

@@ -6,7 +6,7 @@ Prod runs only images that stage CI built. Promotion copies a stage image set in
 
 1. Find the gpo/cedar commit to ship. It must have finished stage CI, which tags `cedar-api`, `cedar-api-tools`, and `cedar-web` with its full SHA.
 2. Run **Promote Cedar to prod** (`.github/workflows/promote-cedar.yml`) with that full 40-character SHA.
-3. The workflow copies the three images to `gpo-eng-prod/gpo` with `crane copy` and opens `promote/cedar-<sha>`. It refuses to overwrite a prod tag that points at a different digest, and a re-run with the same SHA updates the branch without opening a second PR.
+3. The workflow copies the three images to `gpo-eng-prod/gpo` with `crane copy` and opens `promote/cedar-<sha>`. It refuses to overwrite a prod tag that points at a different digest, and a re-run with the same SHA while its PR is open copies nothing new and leaves the branch alone.
 4. Check out the branch, run `scripts/genk8s.sh` in `kubernetes/cedar`, commit the rendered `prod/` files, and push. The PR's checks start on this push: GitHub runs no workflows on a PR opened with `GITHUB_TOKEN`.
 5. Merge. ArgoCD syncs prod.
 
