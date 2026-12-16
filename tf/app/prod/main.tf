@@ -40,9 +40,17 @@ module "cert_manager" {
   environment = local.environment
   cloudflare_zones = [
     data.terraform_remote_state.infra.outputs.cloudflare_zone_gpo_tools,
-    data.terraform_remote_state.infra.outputs.cloudflare_zone_gpo_gear
   ]
   cloudflare_account_id = data.sops_file.secrets.data["cloudflare_account_id"]
+  providers = {
+    google = google.gpo_eng
+  }
+}
+
+# Calls canopy's gpo-ca submodule directly: canopy itself is not deployed to prod.
+module "gpo_ca" {
+  source      = "../../modules/app/canopy/gpo-ca"
+  environment = local.environment
   providers = {
     google = google.gpo_eng
   }
