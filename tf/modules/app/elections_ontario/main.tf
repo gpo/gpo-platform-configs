@@ -12,7 +12,8 @@ resource "google_storage_bucket" "source" {
   # Rarely read: kept so the tables can be rebuilt from the exact files received.
   storage_class = "ARCHIVE"
 
-  # No retention lock: elector data may have to be destroyed on request.
+  # No retention lock: elector data may have to be destroyed on request. Soft delete keeps
+  # deleted files recoverable for 90 days, so a destruction request completes 90 days later.
   soft_delete_policy {
     retention_duration_seconds = 90 * 24 * 60 * 60
   }
