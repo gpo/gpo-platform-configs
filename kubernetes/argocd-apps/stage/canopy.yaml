@@ -1,0 +1,27 @@
+# canopy has no prod module, so its Application is stage-only and lives
+# outside the shared template. Applied by hand like application.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: canopy
+  namespace: argocd
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    namespace: canopy
+    server: https://kubernetes.default.svc
+  project: default
+  sources:
+  - path: kubernetes/canopy/resources
+    repoURL: https://github.com/gpo/gpo-platform-configs
+    targetRevision: HEAD
+  - path: kubernetes/canopy/stage
+    repoURL: https://github.com/gpo/gpo-platform-configs
+    targetRevision: HEAD
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+    automated:
+      enabled: true
+      prune: true
