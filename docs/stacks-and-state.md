@@ -27,9 +27,11 @@ Repo root has a `tofu-all` helper script to run a command across all stacks at o
 Always save the plan and apply that exact file, rather than running a bare `tofu apply` (which re-plans on its own and can apply something other than what was reviewed):
 
 ```bash
-tofu plan -out=plan
-tofu apply plan
+mise exec -- ./tfwithsecrets.sh plan -out=/tmp/plan
+mise exec -- ./tfwithsecrets.sh apply /tmp/plan
 ```
+
+Run every `tofu` command through `mise exec --` so it uses the version `mise.toml` pins: a plan file applies only with the OpenTofu version that wrote it.
 
 Stage and prod ship as two PRs, and the apply happens while each PR is open: stage PR → apply stage → merge → prod PR → apply prod → merge. `singletons` and `bootstrap` have no stage tier — put the plan in the PR and get a human to approve the apply. Full rules: [pull-requests.md](pull-requests.md).
 

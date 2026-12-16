@@ -13,20 +13,22 @@ The apply happens while the PR is open; merging records that it worked, so `main
 - Shared logic goes in `tf/modules/`. The stack files are a module call plus environment variables, nothing more.
 - The prod PR must not change the module. If it needs to, stage never ran what prod is about to run — go back to a stage PR.
 - Compare the prod plan to the stage plan. Same resource shape; only names, IDs, and counts differ. A shape mismatch means the environments have diverged, and that is the bug.
-- Post each plan and apply as its own PR comment, one per stack, headed with the command, the stack, and the commit. Quote the resource changes and the `Plan:` line; drop OpenTofu's preamble and the `-out` note. The apply comment quotes the `Apply complete!` line under the same kind of header. Unrelated drift in the plan gets its own PR.
+- Unrelated drift in the plan gets its own PR.
+- Per stack, from `tf/app/<env>`, with the OpenTofu version mise pins:
 
-  ````markdown
-  `tofu plan` for `tf/app/stage` at 02211b0:
+  1. `mise exec -- ./tfwithsecrets.sh plan -out=/tmp/plan`
+  2. Post the plan as a PR comment:
 
-  ```hcl
-    # module.canopy.module.gpo_ca.google_service_account.candidate_applications will be created
-    + resource "google_service_account" "candidate_applications" {
-        ...
-      }
+     ````markdown
+     ## Plan: app stage (at 02211b0)
 
-  Plan: 1 to add, 0 to change, 0 to destroy.
-  ```
-  ````
+     ```
+     <plan output>
+     ```
+     ````
+  3. A human reads the plan. Stop and ask before any replacement or deletion.
+  4. `mise exec -- ./tfwithsecrets.sh apply /tmp/plan`
+  5. Post the apply as a PR comment, `## Apply: app stage (at 02211b0)`, with the output down to `Apply complete!`.
 - Leaving the prod PR unopened is how prod falls behind. If prod is intentionally not getting the change, say so in the stage PR.
 
 ### No stage tier
