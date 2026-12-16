@@ -7,6 +7,7 @@ module "drupal" {
 
 module "cedar" {
   source                             = "../../modules/app/cedar"
+  environment                        = local.environment
   cloudflare_zone                    = data.terraform_remote_state.infra.outputs.cloudflare_zone_gpo_tools
   ingress_ip_address                 = data.terraform_remote_state.infra.outputs.gke_ingress_ip
   github_workload_identity_pool_name = data.terraform_remote_state.infra.outputs.github_workload_identity_pool_name
