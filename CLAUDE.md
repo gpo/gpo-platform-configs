@@ -56,6 +56,7 @@ Read [docs/pull-requests.md](docs/pull-requests.md) before opening or merging an
 | Bootstrap a new cloud account | [docs/bootstrap.md](docs/bootstrap.md) |
 | Plan/apply workflow | [docs/stacks-and-state.md](docs/stacks-and-state.md) |
 | Open, review, or merge a PR | [docs/pull-requests.md](docs/pull-requests.md) |
+| Back up or restore the Cedar database | [docs/cedar-backups.md](docs/cedar-backups.md) |
 
 ## Cloud agent sessions (Claude Code on the web)
 

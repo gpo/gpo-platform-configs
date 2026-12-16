@@ -1,0 +1,77 @@
+# Nightly logical backup to the Montreal bucket. Restore steps are in
+# docs/cedar-backups.md.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cedar-backup
+spec:
+  schedule: "0 2 * * *"
+  timeZone: America/Toronto
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          serviceAccountName: cedar-backup
+          restartPolicy: Never
+          volumes:
+          - name: dump
+            emptyDir: {}
+          initContainers:
+          # pg_dump must be at least the server's major version.
+          - name: dump
+            image: postgres:18
+            # libpq reads the connection from PG* variables; genk8s's envsubst
+            # would blank any dollar-sign variable written in this template.
+            command: ["pg_dump", "--format=custom", "--file=/dump/cedar.dump"]
+            env:
+            - name: PGHOST
+              valueFrom:
+                secretKeyRef:
+                  name: cedar-app
+                  key: host
+            - name: PGPORT
+              valueFrom:
+                secretKeyRef:
+                  name: cedar-app
+                  key: port
+            - name: PGDATABASE
+              valueFrom:
+                secretKeyRef:
+                  name: cedar-app
+                  key: dbname
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef:
+                  name: cedar-app
+                  key: user
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cedar-app
+                  key: password
+            volumeMounts:
+            - name: dump
+              mountPath: /dump
+            resources:
+              requests:
+                cpu: 50m
+                memory: 64Mi
+              limits:
+                cpu: 500m
+                memory: 256Mi
+          containers:
+          - name: upload
+            image: google/cloud-sdk:slim
+            command: ["sh", "-c", "gcloud storage cp /dump/cedar.dump \"gs://${backup_bucket}/cedar-$(date -u +%Y%m%dT%H%M%SZ).dump\""]
+            volumeMounts:
+            - name: dump
+              mountPath: /dump
+            resources:
+              requests:
+                cpu: 50m
+                memory: 64Mi
+              limits:
+                cpu: 500m
+                memory: 256Mi

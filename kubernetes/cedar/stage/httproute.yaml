@@ -1,4 +1,4 @@
-# genk8s:hash=22991cee4e2d616fdf27639329221610
+# genk8s:hash=9ba52953ad9fdcb924a00829451d79c8
 kind: HTTPRoute
 apiVersion: gateway.networking.k8s.io/v1
 metadata:
