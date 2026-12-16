@@ -5,11 +5,14 @@ output "cedar" {
       image_repository_uri = data.terraform_remote_state.infra.outputs.image_repository_uri
       hostname             = module.cedar.hostname
     }
-    job = {
-      image_repository_uri = data.terraform_remote_state.infra.outputs.image_repository_uri
-    }
     httproute = {
       hostname = module.cedar.hostname
+    }
+    serviceaccount = {
+      backup_service_account_email = module.cedar.backup_service_account_email
+    }
+    backup = {
+      backup_bucket = module.cedar.backup_bucket
     }
   }
 }
