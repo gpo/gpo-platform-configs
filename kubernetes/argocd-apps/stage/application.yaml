@@ -1,4 +1,4 @@
-# genk8s:hash=e66e436a0c291b46c28c77b251633588
+# genk8s:hash=59178f9c69967e74192154945e218c80
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -26,34 +26,6 @@ spec:
       prune: true
 
 ---
-apiVersion: argoproj.io/v1alpha1
-kind: Application
-metadata:
-  name: canopy
-  namespace: argocd
-  finalizers:
-  - resources-finalizer.argocd.argoproj.io
-spec:
-  destination:
-    namespace: canopy
-    server: https://kubernetes.default.svc
-  project: default
-  sources:
-  - path: kubernetes/canopy/resources
-    repoURL: https://github.com/gpo/gpo-platform-configs
-    targetRevision: HEAD
-  - path: kubernetes/canopy/stage
-    repoURL: https://github.com/gpo/gpo-platform-configs
-    targetRevision: HEAD
-  syncPolicy:
-    syncOptions:
-      - CreateNamespace=true
-    automated:
-      enabled: true
-      prune: true
-
----
-
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
