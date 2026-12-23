@@ -1,6 +1,6 @@
 # Cedar
 
-Cedar, the Tax Receipts & Contributions tool, from `gpo/cedar` (`apps/cedar/`). One StatefulSet pod runs the `api` and `web` containers; PostgreSQL is a CNPG cluster; receipt PDFs live on the pod's PVC. `gpo/cedar` CI builds and pushes the images with the `staging` tag on every merge to `main`, then deletes the pod; the new pod pulls `staging` and its `migrate` init container applies pending Prisma migrations before the api starts. The app's own deploy notes are `apps/cedar/DEPLOY.md` in `gpo/cedar`.
+Cedar, the Tax Receipts & Contributions tool, from `gpo/cedar` (`apps/cedar/`). One StatefulSet pod runs the `api`, `web`, and `sweep-worker` containers; PostgreSQL is a CNPG cluster; receipt PDFs live on the pod's PVC. `gpo/cedar` CI builds and pushes the images with the `staging` tag on every merge to `main`, then deletes the pod; the new pod pulls `staging` and its `migrate` init container applies pending Prisma migrations before the API and worker start. The app's own deploy notes are `apps/cedar/DEPLOY.md` in `gpo/cedar`.
 
 Every command below targets stage. Set up access once:
 
@@ -50,3 +50,31 @@ kubectl --namespace=cedar scale statefulset/cedar-app --replicas=1
 ```
 
 If the Job fails, read its logs before re-running; the app stays down until the last command runs.
+
+## Sweep worker (stage)
+
+The `sweep-worker` container shares Cedar's one-replica pod and API image. After
+migrations finish, it checks queue compatibility, then starts
+`node dist/sweeps/worker.js`. It uses the API's database Secret and reads Qomon
+settings from the database. CI restarts it with the API and web containers.
+
+Scheduling is disabled by default in `stage/configmap.yaml`. To enable it, set
+`SWEEP_SCHEDULE_ENABLED: 'true'`; the supplied cron and timezone are `0 2 * * *`
+and `America/Toronto`. Use sandbox Qomon settings on stage, and restart
+`cedar-app-0` after changing the ConfigMap.
+
+Readiness checks database and queue availability every 30 seconds, not sweep
+progress. A worker startup or readiness failure makes the whole pod unready,
+affecting API/web traffic; compatibility failures appear in worker logs.
+
+Deploy the Cedar image with the 25-second worker drain timeout before this
+configuration. Shutdown uses Kubernetes' default 30-second grace period.
+Interrupted sweeps require manual reconciliation; there are no automatic retries
+or recovery. Prefer restarting between active sweeps.
+
+Verify rollout and look for `Sweep worker ready`:
+
+```sh
+kubectl --namespace=cedar rollout status statefulset/cedar-app --timeout=10m
+kubectl --namespace=cedar logs cedar-app-0 --container=sweep-worker
+```
