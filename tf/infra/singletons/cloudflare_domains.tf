@@ -452,3 +452,11 @@ resource "cloudflare_record" "brevo_code3_gpo_ca" {
   type    = "TXT"
   ttl     = 300
 }
+
+resource "cloudflare_record" "brevo_code4_gpo_ca" {
+  zone_id = cloudflare_zone.gpo_ca.id
+  name    = "gpo.ca"
+  content = "brevo-code:47f8dd1f58904b45a10420ba1c5f5be4"
+  type    = "TXT"
+  ttl     = 300
+}
