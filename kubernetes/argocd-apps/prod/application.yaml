@@ -1,4 +1,31 @@
-# genk8s:hash=35cb94eeea8b2eca28e74a868b61d4c0
+# genk8s:hash=f134c6d14ece93dbb273d7a41d70dfcc
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cedar
+  namespace: argocd
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  destination:
+    namespace: cedar
+    server: https://kubernetes.default.svc
+  project: default
+  sources:
+  - path: kubernetes/cedar/resources
+    repoURL: https://github.com/gpo/gpo-platform-configs
+    targetRevision: HEAD
+  - path: kubernetes/cedar/prod
+    repoURL: https://github.com/gpo/gpo-platform-configs
+    targetRevision: HEAD
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+    automated:
+      enabled: true
+      prune: true
+
+---
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
