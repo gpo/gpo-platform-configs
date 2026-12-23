@@ -41,3 +41,8 @@ provider "google" {
   project = data.terraform_remote_state.bootstrap.outputs.gcp_project_gpo_eng.id
   alias   = "gpo_eng"
 }
+
+provider "google" {
+  project = data.terraform_remote_state.bootstrap.outputs.gcp_project_gpo_data.id
+  alias   = "gpo_data"
+}

@@ -14,6 +14,7 @@ Modules: `tf/modules/app/`
 | `external_secrets` | GCP service account + Secret Manager access grants + Workload Identity binding |
 | `legacy_logging` | AWS IAM user `digital-ocean-monitoring` + CloudWatch policy |
 | `bi_dashboards` | BigQuery dataset `civicrm_tables` + 40 data transfer configs (CiviCRM → BQ) |
+| `elections_ontario` | GCS bucket `gpo-elections-ontario-source-<env>` (original elector list files) + BigQuery dataset `elections_ontario`, in the data project |
 | `drupal` | DigitalOcean Spaces bucket (`drupal` / `drupal-stage`) |
 
 ## Wiring

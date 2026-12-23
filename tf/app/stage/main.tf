@@ -86,3 +86,12 @@ moved {
   from = module.tax_receipts
   to   = module.cedar
 }
+
+module "elections_ontario" {
+  source      = "../../modules/app/elections_ontario"
+  environment = local.environment
+  region      = local.region_toronto
+  providers = {
+    google = google.gpo_data
+  }
+}
