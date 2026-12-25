@@ -140,6 +140,41 @@ resource "cloudflare_ruleset" "www_gpo_ca_redirect" {
       }
     }
   }
+
+  # secure.gpo.ca during the CiviCRM freeze: cloudflare_secure_redirect.tf.
+  # The first matching rule wins, so the narrower lists come first.
+  dynamic "rules" {
+    for_each = local.secure_redirect_rules
+    content {
+      action      = "redirect"
+      description = rules.value.description
+      enabled     = local.secure_redirect_mode != "off"
+      expression = length(rules.value.prefixes) == 0 ? local.secure_redirect_gate : format(
+        "%s and (%s)",
+        local.secure_redirect_gate,
+        join(" or ", [for p in rules.value.prefixes : format("starts_with(lower(http.request.uri.path), %q)", p)]),
+      )
+
+      action_parameters {
+        from_value {
+          # Temporary, so browsers forget it after a rollback.
+          status_code           = 302
+          preserve_query_string = rules.value.keep_query
+
+          target_url {
+            value = rules.value.target
+          }
+        }
+      }
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = contains(["off", "test", "on"], local.secure_redirect_mode)
+      error_message = "secure_redirect_mode must be off, test, or on."
+    }
+  }
 }
 
 resource "cloudflare_record" "agmsurvey_gpo_ca" {
