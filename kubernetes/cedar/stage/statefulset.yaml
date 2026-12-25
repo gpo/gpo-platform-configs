@@ -1,4 +1,4 @@
-# genk8s:hash=205f24ac523dc2f612d8a5faf1d8f991
+# genk8s:hash=17eae80f668a07e98cef0e00946cbde8
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -54,6 +54,10 @@ spec:
             name: cedar-env
         - secretRef:
             name: cedar-session
+        # Resend credentials, in an environment that sends real email.
+        - secretRef:
+            name: cedar-email
+            optional: true
         env:
         - name: DATABASE_URL
           valueFrom:

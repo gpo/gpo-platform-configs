@@ -4,12 +4,18 @@ output "cedar" {
     statefulset = {
       image_repository_uri = data.terraform_remote_state.infra.outputs.image_repository_uri
       hostname             = module.cedar.hostname
-    }
-    job = {
-      image_repository_uri = data.terraform_remote_state.infra.outputs.image_repository_uri
+      # Kubernetes refuses to change the size on an existing StatefulSet.
+      receipts_disk_size = "8Gi"
     }
     httproute = {
-      hostname = module.cedar.hostname
+      hostname         = module.cedar.hostname
+      gateway_listener = "tls-tools" # in kubernetes/gateway/stage/gateway.yaml
+    }
+    serviceaccount = {
+      backup_service_account_email = module.cedar.backup_service_account_email
+    }
+    backup = {
+      backup_bucket = module.cedar.backup_bucket
     }
   }
 }

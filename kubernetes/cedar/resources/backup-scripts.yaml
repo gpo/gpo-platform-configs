@@ -1,0 +1,98 @@
+# Scripts for the cedar-backup CronJob (templates/backup.yaml.tmpl). They live
+# here and not in the template because genk8s would blank their shell variables.
+# tests/backup.sh runs them.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cedar-backup-scripts
+data:
+  dump.sh: |
+    #!/bin/bash
+    # Dumps the database to /backup/cedar.dump.
+    set -euo pipefail
+
+    # Loading the Ontario addresses replaces tables by renaming schemas, which
+    # makes pg_dump fail or save an empty table. The load (address-register in
+    # gpo/cedar) refuses to start while this lock is held, and a dump waits here
+    # for a load to finish. psql keeps the lock for as long as pg_dump runs;
+    # unlocking returns "t" only if it was never lost.
+    result=$(psql --no-psqlrc --quiet --tuples-only --no-align --set=ON_ERROR_STOP=1 <<'SQL'
+    SET lock_timeout = '10min';
+    SELECT pg_advisory_lock(hashtext('address_register_load')) \gset
+    \! pg_dump --format=custom --file=/backup/cedar.dump
+    \set dump_exit_code :SHELL_EXIT_CODE
+    SELECT pg_advisory_unlock(hashtext('address_register_load')) AS lock_held \gset
+    \echo :dump_exit_code :lock_held
+    SQL
+    )
+    if [[ "${result}" != "0 t" ]]; then
+      echo "the dump failed (pg_dump exit code, lock still held: ${result})" >&2
+      exit 1
+    fi
+
+    # Reads the contents list and every row, so a cut-off dump is not uploaded.
+    pg_restore --file=/dev/null /backup/cedar.dump
+    echo "dumped $(stat --format=%s /backup/cedar.dump) bytes"
+  upload.sh: |
+    #!/bin/bash
+    # Uploads /backup/cedar.dump, then every stored file the bucket lacks.
+    # Cedar writes a file before the row that names it and never removes one, so
+    # files copied after the dump include all the files the dump names.
+    set -euo pipefail
+    export LC_ALL=C
+
+    bucket="gs://${BACKUP_BUCKET}"
+    work=$(mktemp --directory)
+    failed=0
+
+    # Copies a folder's contents to the top of the bucket. gcloud tries to read any
+    # other destination before it writes there, which the backup account may not.
+    upload() { gcloud storage cp --recursive --continue-on-error "$1"/* "${bucket}"; }
+
+    # The folders hold links, so nothing is copied inside the pod.
+    mkdir --parents "${work}/first/daily" "${work}/rest"
+    ln --symbolic /backup/cedar.dump "${work}/first/daily/cedar-$(date --utc +%Y%m%dT%H%M%SZ).dump"
+    upload "${work}/first"
+
+    # Listed after the upload, so the bucket is never empty and an error here is
+    # a real one.
+    gcloud storage ls "${bucket}/**" > "${work}/bucket"
+
+    # The first good dump of a month is its monthly copy.
+    monthly="monthly/cedar-$(TZ=America/Toronto date +%Y-%m).dump"
+    if ! grep --quiet --line-regexp --fixed-strings "${bucket}/${monthly}" "${work}/bucket"; then
+      mkdir "${work}/rest/monthly"
+      ln --symbolic /backup/cedar.dump "${work}/rest/${monthly}"
+    fi
+
+    # Cedar creates this folder when it stores its first file.
+    stored=/data/artifacts
+    touch "${work}/disk"
+    # Stored files are named <kind>/<sha256 of the contents>.<extension>.
+    if [[ -d "${stored}" ]]; then
+      find "${stored}" -regextype posix-extended -type f \
+        -regex '.*/[a-z]+/[0-9a-f]{64}\.[a-z0-9]+' -printf '%P\n' | sort > "${work}/disk"
+    fi
+    sed --quiet "s|^${bucket}/files/||p" "${work}/bucket" | sort > "${work}/saved"
+    comm -23 "${work}/disk" "${work}/saved" > "${work}/new"
+
+    # The bucket refuses to replace a file, so a half-written or damaged one must
+    # not get in. The name says what the contents should be.
+    while read -r file; do
+      name=${file##*/}
+      sum=$(sha256sum "${stored}/${file}") || sum=unreadable
+      if [[ "${sum%% *}" == "${name%%.*}" ]]; then
+        mkdir --parents "${work}/rest/files/${file%/*}"
+        ln --symbolic "${stored}/${file}" "${work}/rest/files/${file}"
+      else
+        echo "not uploaded, contents do not match the name: ${file}" >&2
+        failed=1
+      fi
+    done < "${work}/new"
+
+    if [[ -n "$(ls "${work}/rest")" ]]; then
+      upload "${work}/rest" || failed=1
+    fi
+
+    echo "stored files: $(wc -l < "${work}/disk") on disk, $(wc -l < "${work}/new") new"
+    exit "${failed}"

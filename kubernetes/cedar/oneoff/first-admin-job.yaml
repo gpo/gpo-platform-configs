@@ -1,0 +1,80 @@
+# Creates Cedar's first administrator, once. Argo CD does not sync this
+# directory. Run oneoff/first-admin.sh, which creates the Secret, sets the
+# image, and deletes the Secret afterwards; see kubernetes/cedar/README.md.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cedar-first-admin
+  labels:
+    app: cedar-first-admin
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: cedar-first-admin
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: first-admin
+        # first-admin.sh puts the cedar-api-tools image Cedar is running here.
+        image: cedar-api-tools
+        command: ["node", "--input-type=module", "--eval"]
+        args:
+        - |
+          import { readFileSync } from 'node:fs';
+          import { hashPassword } from './dist/auth/password.js';
+          import { withChangeLog } from './dist/changelog/write.js';
+          import { PrismaClient } from './dist/generated/prisma/index.js';
+
+          const read = (key) => readFileSync(`/first-admin/${key}`, 'utf8').replace(/\r?\n$/, '');
+          const email = read('email').trim().toLowerCase();
+          const name = read('name').trim();
+          const password = read('password');
+
+          const prisma = new PrismaClient();
+          try {
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw 'the email is not valid';
+            if (!name) throw 'the name is empty';
+            if (password !== password.trim()) throw 'the password starts or ends with a space';
+            if (password.length < 12) throw 'the password is shorter than 12 characters';
+
+            const passwordHash = await hashPassword(password);
+            await withChangeLog(prisma, { userId: null, reason: 'first administrator created' }, async (ctx) => {
+              // Two runs at once must not both find no administrator.
+              await ctx.tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext('cedar_first_admin'))`;
+              if (await ctx.tx.user.count({ where: { roleKey: 'sysadmin', active: true } })) {
+                throw 'an active system administrator already exists';
+              }
+              const account = { name, passwordHash, roleKey: 'sysadmin', allRidings: true, active: true };
+              const user = await ctx.tx.user.upsert({ where: { email }, create: { email, ...account }, update: account });
+              await ctx.log({
+                subjectType: 'User',
+                subjectId: user.id,
+                after: { id: user.id, name, email, role: 'sysadmin', active: true, allRidings: true },
+              });
+            });
+            console.log('first administrator created');
+          } catch (error) {
+            // A database error can quote the row it was writing.
+            console.error(`nothing was changed: ${typeof error === 'string' ? error : (error.code ?? error.name)}`);
+            process.exitCode = 1;
+          } finally {
+            await prisma.$disconnect();
+          }
+        env:
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: cedar-app
+              key: uri
+        volumeMounts:
+        - name: first-admin
+          mountPath: /first-admin
+          readOnly: true
+      volumes:
+      - name: first-admin
+        secret:
+          secretName: cedar-first-admin

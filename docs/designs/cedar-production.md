@@ -33,13 +33,13 @@ Stage is not a safe base to build prod from as it stands:
 *   **Stable prod deploys by 2026-12-18.** Stable means: a promote run and its PR put a new `:<sha>` on prod, `https://cedar.gpotools.ca/api/health` returns 200, a staff member logs in and issues a test receipt, and a rollback to the previous SHA does the same.
 *   **Prod runs a stage-built image recorded in git** by its `:<sha>` tag, in `kubernetes/cedar/prod/images.env`.
 *   **Promotion is one workflow run plus one PR.** Rollback is the same procedure with the previous SHA.
-*   **No more than one day of data lost on a database failure:** a nightly `pg_dump` to a GCS bucket in Montreal (`northamerica-northeast1`), a different region from the Toronto cluster, and one dump restored on stage before 2026-12-18. A lost day is rebuilt from logs, sent emails, and Stripe.
+*   **No more than one day of data lost when the database or the disk is lost:** a nightly copy of both to a GCS bucket in Montreal (`northamerica-northeast1`), a different region from the Toronto cluster, and one dump restored on stage before launch. A lost day of entries is rebuilt from logs, sent emails, and Stripe; documents uploaded that day are asked for again.
 *   **Nothing in gpo/cedar CI can write to prod.**
 *   **Real email by 2027-01-02, lower priority than every goal above.** Prod sends through Resend. The 2026-12-18 go/no-go does not depend on it.
 
 ## Non-Goals
 
-*   Moving receipt PDFs and other generated files to GCS. They stay on the `receipts` volume in both environments; the move is a backlog ticket (see Future Improvements).
+*   Serving receipt PDFs and uploaded documents from GCS. They stay on the `receipts` volume in both environments; the move is a backlog ticket (see Future Improvements).
 *   Importing data from CiviCRM. Prod starts with an empty database; the team enters reference data through the admin screens.
 *   WAL archiving and point-in-time recovery.
 *   A database backup taken before each migration. Migrations stay compatible with the previous release instead.
@@ -95,7 +95,7 @@ The templates build each image reference from `image_repository_uri`, the image 
 *   genk8s reads `kubernetes/<app>/<env>/images.env` when it exists and adds its variables to every template's inputs before hashing, so a new tag changes the hash and forces a re-render. When an app has an `images.env`, genk8s fails the render if a template uses a variable that no input sets.
 *   `ci-rbac.yaml` moves from `kubernetes/cedar/resources/` to `kubernetes/cedar/stage/`, so the role that lets stage CI delete pods never reaches prod.
 *   The `cedar-migration` Job and `job.yaml.tmpl` are removed from both environments. The Job's spec is immutable, so a new image reference fails the sync, and it duplicates the `migrate` init container, which runs on every pod start.
-*   Receipt PDFs stay on the `receipts` volume from the StatefulSet's `volumeClaimTemplates`, in both environments.
+*   Receipt PDFs and uploaded documents stay on the `receipts` volume from the StatefulSet's `volumeClaimTemplates`, in both environments: 50 GB in prod, 8 GB on stage. Kubernetes refuses to change the size on an existing StatefulSet, so stage keeps the size it was created with.
 *   The prod configmap starts with `EMAIL_PROVIDER: 'dev'` and `EMAIL_LIVE_SENDING_ALLOWED: 'false'`. It switches to Resend before 2027-01-02.
 *   A prod ArgoCD Application points at `kubernetes/cedar/resources` and `kubernetes/cedar/prod`. canopy's Application moves out of the shared template into a stage-only file, because the template renders for both environments and canopy has no prod module.
 
@@ -117,29 +117,40 @@ Prod mail is sent from `gpo.ca`. Resend's records (DKIM at `resend._domainkey.gp
 ### Terraform
 
 *   **`tf/infra/prod`:** a GitHub OIDC pool from `tf/modules/infra/gcp/github_oidc`, which already restricts tokens to the `gpo` organization and `refs/heads/main`.
-*   **`tf/modules/app/cedar`:** gains a flag that turns the stage CI resources in `ci.tf` on or off, off in prod. It also gains a backup bucket in `northamerica-northeast1` and the `cedar-backup` service account with a Workload Identity binding.
+*   **`tf/modules/app/cedar`:** gains a flag that turns the stage CI resources in `ci.tf` on or off, off in prod. It also gains a backup bucket in `northamerica-northeast1`, a `backup_retention` variable that each environment sets, and the `cedar-backup` service account with a Workload Identity binding.
 *   **`tf/app/prod`:** adds the cedar module, a `cedar` output, the promote service account, and DNS for `cedar.gpotools.ca`. The promote account's reader binding on the stage registry also goes here, through a provider aliased to `gpo-eng-stage`, so every piece of the promote identity is in one stack.
 
 genk8s output keys under `cedar`, identical in shape for stage and prod:
 
 | Template | Keys |
 |---|---|
-| `statefulset` | `image_repository_uri`, `hostname` |
-| `httproute` | `hostname` |
+| `statefulset` | `image_repository_uri`, `hostname`, `receipts_disk_size` |
+| `httproute` | `hostname`, `gateway_listener` |
 | `serviceaccount` | `backup_service_account_email` |
 | `backup` | `backup_bucket` |
 
 ### Database backups
 
-A `CronJob` runs `pg_dump` against the CNPG cluster each night and uploads the dump to a backup bucket in `northamerica-northeast1`. An init container running the Postgres image CNPG already uses writes the dump to an `emptyDir`, and a `google/cloud-sdk` container uploads it, authenticating through Workload Identity. Between runs it uses no resources, and it adds nothing to the Postgres pod.
+A `CronJob` copies the database and the stored files to the backup bucket each night at 03:00 Toronto time; 02:00 does not exist on the night the clocks go forward. An init container running the Postgres image writes a `pg_dump` to an `emptyDir` and reads it back in full. A `google/cloud-sdk` container then uploads the dump, followed by the files the bucket does not have, authenticating through Workload Identity. Between runs it uses no resources, and it adds nothing to the Postgres pod. The job runs on Cedar's node, because the `receipts` disk attaches to one node at a time.
 
-The bucket keeps 30 days of dumps under a lifecycle rule. Before 2026-12-18, an operator restores one stage dump by hand following a runbook, using their own GCP and cluster access: download the dump, create a scratch database as the `postgres` superuser in the CNPG pod, `pg_restore` into it, compare row counts with the source, and drop it.
+| Folder | Holds | Kept in prod | Why |
+|---|---|---|---|
+| `daily/` | One dump a night | 30 days | Undo a recent mistake or loss |
+| `monthly/` | The month's first good dump | Six years | Contribution records are kept for six years |
+| `files/` | One copy of each receipt and uploaded document | No expiry | Cedar never deletes a file, and any restored database can refer to all of them |
+
+*   **The backup account can only add and list objects.** It cannot replace, read, or delete them, so a mistake in the job or a stolen credential cannot destroy earlier backups.
+*   **The retention periods have no locked policy.** A lock cannot be undone, and would also block deleting a dump on purpose.
+*   **A dump and a load of the Ontario addresses never overlap.** Both hold the same Postgres advisory lock. The dump waits up to 10 minutes for a load; a load refuses to start during a dump.
+*   **One damaged file does not stop the backup.** File names are the SHA-256 of their contents. The job uploads the dump and every good file, then fails so the damaged file is noticed.
+
+Restoring follows [docs/cedar-backups.md](../cedar-backups.md), with the operator's own GCP and cluster access. Before launch, an operator restores one stage dump into a scratch database and compares row counts.
 
 ### Risks and Mitigations
 
 | Risk | Mitigation |
 |---|---|
-| The `receipts` volume is a zonal persistent disk with no snapshots. Losing the disk loses every stored PDF, CSV, and form. | Accepted for launch: every stored file is generated from the database and can be regenerated. Cancelling or correcting a receipt reads its original PDF from the volume (`corrections/contribution-correction.ts`), so a lost PDF is regenerated before it is corrected. Uploaded images cannot be regenerated, so GCS storage lands before Cedar accepts any upload. |
+| The `receipts` volume is a zonal persistent disk with no snapshots. Losing it loses the files stored since the last nightly copy. | Accepted for launch. Receipts, CSVs, and forms are generated from the database and can be regenerated. Uploaded cheque images and deposit slips cannot, so that day's uploads are asked for again; `kubernetes/cedar/oneoff/missing-files.sh` lists them. |
 | One lost day of database writes. | Rebuilt from logs, sent emails, and Stripe. This has not been rehearsed. |
 | Many small PRs, each stage then prod, before 2026-12-18. | Steps 1, 5, and 8 are off the stage-then-prod path; steps 2 and 3 can merge to stage the same day. |
 | A promote PR has no checks until a person pushes the render. | The PR body says so; review starts after the render. |
@@ -189,11 +200,11 @@ The bucket keeps 30 days of dumps under a lifecycle rule. Before 2026-12-18, an 
 *   **Cons**: Snapshots of the database disk, restorable only as a whole cluster, and not a portable dump in the Montreal bucket.
 *   **Reason for Rejection**: Rejected by Claude during review: a `pg_dump` file is simpler to restore into a scratch database and to copy anywhere.
 
-### Alternative H: Move receipt PDFs to GCS before launch
+### Alternative H: Serve stored files from GCS before launch
 
-*   **Pros**: PDFs survive the loss of the disk; GCS can enforce the six-year retention.
+*   **Pros**: A file survives the loss of the disk from the moment it is stored, not from the next nightly copy.
 *   **Cons**: A gpo/cedar code change, a bucket and identity per environment, and a stage file copy on the critical path to 2026-12-18.
-*   **Reason for Rejection**: Rejected by author: written as a backlog ticket instead.
+*   **Reason for Rejection**: Rejected by author: written as a backlog ticket instead. The nightly copy limits the loss to one day.
 
 ### Alternative J: Promote by hand
 
@@ -221,7 +232,7 @@ The bucket keeps 30 days of dumps under a lifecycle rule. Before 2026-12-18, an 
 
 ## Future Improvements
 
-*   **Receipt PDFs in GCS ([backlog ticket](https://github.com/gpo/cedar/issues/229)), required before Cedar accepts uploaded images:** a GCS backend in `apps/cedar/api/src/artifacts/store.ts` that uses the existing `Artifact.uri` (`<kind>/<sha256>.<ext>`) as the object key, a versioned bucket per environment, and a `gsutil rsync` of each volume before the switch.
+*   **Stored files in GCS ([gpo/cedar#229](https://github.com/gpo/cedar/issues/229)):** a GCS backend in `apps/cedar/api/src/artifacts/store.ts` that uses the existing `Artifact.uri` (`<kind>/<sha256>.<ext>`) as the object key, a versioned bucket per environment, and a `gsutil rsync` of each volume before the switch.
 *   **Drop the `receipts` volume:** once PDFs are in GCS, delete each StatefulSet with `--cascade=orphan` and let ArgoCD recreate it without `volumeClaimTemplates`, or convert Cedar to a Deployment.
 *   **WAL archiving and point-in-time recovery** to the Montreal bucket, once the cluster has room for the plugin's sidecar.
 *   **Monitoring and alerting:** uptime checks on `cedar.gpotools.ca` and an alert when the nightly dump fails.
@@ -238,11 +249,11 @@ Steps 2, 3, 4, and 6 follow the stage-then-prod rule in docs/pull-requests.md: a
 
 #### Step 2: Terraform (stage PR, then prod PR)
 
-2.  **`tf/modules/app/cedar/variables.tf`** (Modify). Add `environment` (string) and `enable_ci` (bool, default `true`).
+2.  **`tf/modules/app/cedar/variables.tf`** (Modify). Add `environment` (string), `enable_ci` (bool, default `true`), and `backup_retention` (days to keep daily and monthly dumps).
 3.  **`tf/modules/app/cedar/ci.tf`** (Modify). Every resource takes `count = var.enable_ci ? 1 : 0`, with a `moved` block from each old address to `[0]`. Why: prod must have no `cedar-ci` account, and stage's must not be recreated.
 4.  **`tf/modules/app/cedar/outputs.tf`** (Modify). `ci_service_account_email` reads `one(google_service_account.ci[*].email)`. Add `backup_bucket` and `backup_service_account_email`.
-5.  **`tf/modules/app/cedar/backup.tf`** (Create). Bucket `gpo-cedar-backups-<env>` in `northamerica-northeast1` with a 30-day delete rule; service account `cedar-backup` with `roles/storage.objectCreator` on it; a Workload Identity binding from Kubernetes service account `cedar/cedar-backup`.
-6.  **`tf/app/stage/main.tf`** (Modify). Pass `environment = local.environment`.
+5.  **`tf/modules/app/cedar/backup.tf`** (Create). Bucket `gpo-cedar-backups-<env>` in `northamerica-northeast1` with `prevent_destroy`, one delete rule for `daily/`, and one for `monthly/`; service account `cedar-backup` with `roles/storage.objectCreator` and `roles/storage.legacyBucketReader` on it; a Workload Identity binding from Kubernetes service account `cedar/cedar-backup`.
+6.  **`tf/app/stage/main.tf`** (Modify). Pass `environment = local.environment` and `backup_retention`.
 7.  **`tf/app/stage/outputs.tf`** (Modify). Add the `serviceaccount` and `backup` keys from the genk8s output table.
 8.  **`tf/infra/prod/main.tf`** and **`tf/infra/prod/outputs.tf`** (Modify). Add `module "github_oidc"` and output `github_workload_identity_pool_name`, matching `tf/infra/stage`.
 9.  **`tf/app/prod/main.tf`** (Modify). Add `module "cedar"` with `environment = local.environment`, `enable_ci = false`, `cloudflare_zone = data.terraform_remote_state.infra.outputs.cloudflare_zone_gpo_tools`, `ingress_ip_address = data.terraform_remote_state.infra.outputs.gke_ingress_ip`, `github_workload_identity_pool_name = data.terraform_remote_state.infra.outputs.github_workload_identity_pool_name`, and `providers = { google = google.gpo_eng }`.
@@ -261,10 +272,7 @@ Steps 2, 3, 4, and 6 follow the stage-then-prod rule in docs/pull-requests.md: a
 14. **`kubernetes/cedar/stage/images.env`** (Create). `CEDAR_IMAGE_TAG=staging`.
 15. **`kubernetes/cedar/templates/statefulset.yaml.tmpl`** (Modify). Use `:${CEDAR_IMAGE_TAG}` in place of `:staging` on all three containers. Reference Secret `cedar-email` through `envFrom` with `optional: true`.
 16. **`kubernetes/cedar/templates/serviceaccount.yaml.tmpl`** (Create). Kubernetes service account `cedar-backup`, annotated `iam.gke.io/gcp-service-account: ${backup_service_account_email}`.
-17. **`kubernetes/cedar/templates/backup.yaml.tmpl`** (Create). A `CronJob` named `cedar-backup` with `schedule: "0 2 * * *"`, `timeZone: America/Toronto`, `concurrencyPolicy: Forbid`, and `serviceAccountName: cedar-backup`:
-    *   The init container uses the Postgres image the CNPG cluster runs and runs `pg_dump --format=custom` with `DATABASE_URL` from Secret `cedar-app`, key `uri`, into an `emptyDir`.
-    *   The `google/cloud-sdk:slim` container uploads the dump to `gs://${backup_bucket}/cedar-<UTC timestamp>.dump`.
-    *   Each container requests `50m` CPU and `64Mi` memory, limited to `500m` and `256Mi`.
+17. **`kubernetes/cedar/templates/backup.yaml.tmpl`** and **`kubernetes/cedar/resources/backup-scripts.yaml`** (Create). The `cedar-backup` CronJob and the ConfigMap holding its two scripts. Why a ConfigMap: genk8s runs `envsubst` on templates, which would blank the scripts' own variables.
 18. **`kubernetes/cedar/templates/job.yaml.tmpl`** and **`kubernetes/cedar/stage/job.yaml`** (Delete). Why: the `migrate` init container already runs migrations, and the Job's immutable spec fails the sync when the tag changes.
 19. **`kubernetes/cedar/resources/ci-rbac.yaml`** to **`kubernetes/cedar/stage/ci-rbac.yaml`** (Move). Why: the role that lets stage CI delete pods must not reach prod.
 20. **`kubernetes/cedar/prod/configmap.yaml`** (Create). Stage's configmap with `EMAIL_PROVIDER: 'dev'` and `EMAIL_LIVE_SENDING_ALLOWED: 'false'`.
@@ -278,7 +286,7 @@ Steps 2, 3, 4, and 6 follow the stage-then-prod rule in docs/pull-requests.md: a
 
 #### Step 5: Restore check (stage)
 
-25. **`docs/cedar-backups.md`** (Create). The restore runbook from Database backups, with the exact commands, and how to find the latest dump.
+25. **`docs/cedar-backups.md`** (Create). The restore runbook from Database backups, with the exact commands, how to find the latest dump, and how to restore the stored files.
 
 #### Step 6: Promote workflow (one PR; runs against prod)
 
@@ -296,7 +304,7 @@ Steps 2, 3, 4, and 6 follow the stage-then-prod rule in docs/pull-requests.md: a
 #### Step 7: First prod deploy
 
 29. **`kubernetes/cedar/prod/images.env`** (Create, by the first promote run) and **`kubernetes/cedar/prod/*.yaml`** (Create, by genk8s in that PR).
-30. **`kubernetes/cedar/oneoff/first-admin-job.yaml`** (Create). A Job running the `cedar-api-tools` image with a Node script that imports `hashPassword` from `apps/cedar/api/src/auth/password.ts` and creates one user with the admin role through Prisma. It reads the email and password from Secret `cedar-first-admin`, which the operator creates from a local env file (`kubectl create secret generic --from-env-file`) and deletes after the Job succeeds.
+30. **`kubernetes/cedar/oneoff/first-admin-job.yaml`** and **`kubernetes/cedar/oneoff/first-admin.sh`** (Create). A Job running the `cedar-api-tools` image that creates one user with the `sysadmin` role through Cedar's own password hashing and change log, and refuses if an active one exists. The script asks for the email, name, and password, passes them in the Secret `cedar-first-admin`, and deletes the Secret when it ends. A person runs it in their own terminal.
 
 After the admin exists, the team imports ridings and enters periods, limits, and users in the admin screens. A staff member then issues a test receipt and voids it.
 

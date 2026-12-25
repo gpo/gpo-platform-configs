@@ -17,7 +17,7 @@ spec:
       storageClassName: standard
       resources:
         requests:
-          storage: 8Gi
+          storage: ${receipts_disk_size}
   template:
     metadata:
       labels:
@@ -32,7 +32,7 @@ spec:
       initContainers:
       - name: migrate
         imagePullPolicy: Always
-        image: ${image_repository_uri}/cedar-api-tools:staging
+        image: ${image_repository_uri}/cedar-api-tools:${CEDAR_IMAGE_TAG}
         envFrom:
         - configMapRef:
             name: cedar-env
@@ -47,12 +47,16 @@ spec:
       containers:
       - name: api
         imagePullPolicy: Always
-        image: ${image_repository_uri}/cedar-api:staging
+        image: ${image_repository_uri}/cedar-api:${CEDAR_IMAGE_TAG}
         envFrom:
         - configMapRef:
             name: cedar-env
         - secretRef:
             name: cedar-session
+        # Resend credentials, in an environment that sends real email.
+        - secretRef:
+            name: cedar-email
+            optional: true
         env:
         - name: DATABASE_URL
           valueFrom:
@@ -74,7 +78,7 @@ spec:
           mountPath: /data
       - name: web
         imagePullPolicy: Always
-        image: ${image_repository_uri}/cedar-web:staging
+        image: ${image_repository_uri}/cedar-web:${CEDAR_IMAGE_TAG}
         env:
         - name: API_UPSTREAM
           value: http://localhost:3000
