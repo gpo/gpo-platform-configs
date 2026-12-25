@@ -68,7 +68,7 @@ Three rules in the zone's `http_request_dynamic_redirect` ruleset (`cloudflare_r
 
 All three are 302, so browsers forget them after a rollback. Cloudflare answers at the edge, so a form POSTed from a page opened before the switch never reaches the origin.
 
-Paths left open, and why, are listed in the `.tf` file: unsubscribe and opt-out pages, tracking and "view in browser" for sent emails, the SendGrid webhook, payment callbacks, uploaded and hosted files (but not PHP under `/sites/`), and the scripts and styles those pages load. An open path counts only when it has no `..`, `%2e`, or `%2f`. Not left open, because the public pages don't use them or they look unused: `/civicrm/ajax/l10n-js/`, `/modules/`, `/civicrm/sms/callback`, `/civicrm/contact/image`.
+Paths left open, and why, are listed in the `.tf` file: unsubscribe and opt-out pages, tracking and "view in browser" for sent emails, the SendGrid webhook, payment callbacks, uploaded and hosted files, and the scripts and styles those pages load (but no PHP under the static-file paths). An open path counts only when it has no `..`, `%2e`, or `%2f`. Not left open, because the public pages don't use them or they look unused: `/civicrm/ajax/l10n-js/`, `/modules/`, `/civicrm/sms/callback`, `/civicrm/contact/image`.
 
 **Turn on every gpo-ca form placeholder first** (gpo-ca `docs/architecture.md`, "Form Placeholders"). gpo.ca's servers call CiviCRM through this zone. Those calls follow the redirect, and so do Gravity Forms webhooks; a campaign block whose CiviCRM call fails still thanks the visitor. Without the placeholders, those submissions are lost with no error.
 
@@ -84,7 +84,7 @@ The expression contains that value, so `tofu plan` shows the rules as sensitive.
 
 In `test` mode, set the test cookie on `https://secure.gpo.ca/favicon.ico` in a private window (the staff cookie hides the redirect). Don't submit a real donation form; use `curl` with the test cookie:
 
-- `curl -sI -b gpo_secure_redirect_test=1 https://secure.gpo.ca/civicrm/contribute/transact?reset=1&id=3` and `curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -X POST -b gpo_secure_redirect_test=1 --data '' https://secure.gpo.ca/civicrm/contribute/transact`: 302 to `/donate/`.
+- `curl -sI -b gpo_secure_redirect_test=1 'https://secure.gpo.ca/civicrm/contribute/transact?reset=1&id=3'` and `curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -X POST -b gpo_secure_redirect_test=1 --data '' https://secure.gpo.ca/civicrm/contribute/transact`: 302 to `/donate/`.
 - A petition path and `/`: 302 to `/take-action/`. `/civicrm/contribute/updaterecur`: 302 to `/contact/`.
 - Each open path (`/civicrm/mailing/unsubscribe`, `/civicrm/airmail/webhook`, `/files/...`): no 302. `/files/../civicrm/contribute/transact` with `--path-as-is`: 302.
 - Without the cookie: no 302 anywhere.

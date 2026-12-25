@@ -38,21 +38,28 @@ locals {
     "/civicrm/payment/ipn",
     # Files uploaded to CiviCRM and linked from emails.
     "/civicrm/file",
+    # Scripts and styles CiviCRM builds for the open pages.
+    "/civicrm/asset/",
+  ]
+
+  # Static files stay open, but not PHP under them: the old extern/url.php
+  # and open.php click-tracking scripts under /sites/ already fail, and
+  # Drupal's /core/*.php scripts are for staff.
+  secure_redirect_static_prefixes = [
     # Drupal's public files: images in sent emails, and the styles the open
     # pages above load.
     "/files/",
+    "/sites/",
     # Scripts and styles the open pages load.
     "/core/",
     "/libraries/",
     "/themes/",
-    "/civicrm/asset/",
   ]
 
-  # Hosted files under /sites/ stay open, but not its PHP: the old
-  # extern/url.php and open.php click-tracking scripts already fail there.
   secure_redirect_open_expression = format(
-    "(%s or (starts_with(lower(http.request.uri.path), \"/sites/\") and not ends_with(lower(http.request.uri.path), \".php\")) or lower(http.request.uri.path) eq \"/favicon.ico\")",
+    "(%s or ((%s) and not ends_with(lower(http.request.uri.path), \".php\")) or lower(http.request.uri.path) eq \"/favicon.ico\")",
     join(" or ", [for p in local.secure_redirect_open_prefixes : format("starts_with(lower(http.request.uri.path), %q)", p)]),
+    join(" or ", [for p in local.secure_redirect_static_prefixes : format("starts_with(lower(http.request.uri.path), %q)", p)]),
   )
 
   # An open prefix only counts on a path with no dot segments or encoded
