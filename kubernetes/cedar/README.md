@@ -93,5 +93,5 @@ Neither needs credentials or a cluster. CI does not run them; run them after cha
 
 ```sh
 kubernetes/cedar/tests/render.sh   # both environments render from the same templates; needs yq
-kubernetes/cedar/tests/backup.sh   # backup and restore, on local Docker, in about a minute
+kubernetes/cedar/tests/backup.sh   # backup and restore, on local Docker, in under two minutes
 ```
