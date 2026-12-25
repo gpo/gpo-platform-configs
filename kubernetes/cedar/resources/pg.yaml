@@ -6,6 +6,12 @@ spec:
   instances: 1
   storage:
     size: 8Gi
+  # Without a request, the database is among the first pods the cluster evicts
+  # when a node runs short of memory.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
 
   bootstrap:
     initdb:

@@ -69,6 +69,13 @@ spec:
           value: "https://${hostname}"
         - name: ARTIFACT_STORAGE_DIR
           value: "/data/artifacts"
+        # Memory covers a batch of 3,000 receipts. A batch also uses most of a
+        # processor, but a request that size would not fit on a node: with no
+        # limit, it takes whatever is spare.
+        resources:
+          requests:
+            cpu: 200m
+            memory: 400Mi
         readinessProbe:
           httpGet:
             path: /health
@@ -85,6 +92,10 @@ spec:
         ports:
         - containerPort: 8080
           name: http
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
         readinessProbe:
           httpGet:
             path: /healthz

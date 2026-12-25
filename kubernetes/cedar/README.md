@@ -30,8 +30,7 @@ Restart the app so the pod pulls the new `staging` images; the `migrate` init co
 ```sh
 kubectl --namespace=cedar delete pod cedar-app-0
 kubectl --namespace=cedar rollout status statefulset/cedar-app
-curl https://cedar.gpotoolsstage.ca/api/version   # gitSha must equal ${SHA}
-curl https://cedar.gpotoolsstage.ca/version.json  # same, for the SPA
+curl https://cedar.gpotoolsstage.ca/version.json  # sha must equal ${SHA}
 ```
 
 If the pod is stuck in `Init`, the migration failed: `kubectl --namespace=cedar logs cedar-app-0 --container=migrate`.

@@ -12,6 +12,7 @@ module "cedar" {
   ingress_ip_address                 = data.terraform_remote_state.infra.outputs.gke_ingress_ip
   github_workload_identity_pool_name = data.terraform_remote_state.infra.outputs.github_workload_identity_pool_name
   backup_retention                   = { daily_days = 30, monthly_days = 60 }
+  backup_alert_email                 = data.sops_file.secrets.data["cedar_backup_alert_email"]
   providers = {
     google = google.gpo_eng
   }

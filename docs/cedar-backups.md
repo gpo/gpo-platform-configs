@@ -43,6 +43,13 @@ Downloads go to `RESTORE_DIR`, outside this public repository. They hold every c
 
 ## Check that backups are running
 
+Google emails the address in `cedar_backup_alert_email` 25 hours after the last backup, which is around 4:00 am after a missed night, and again when a backup arrives. Until that second email, assume that no backup is being made: a daily reminder is set up, but it may not arrive. On the night the clocks go back, the alarm can be false, but only if the second email follows within half an hour.
+
+The email does not replace this check:
+
+- A backup run by hand counts too, so it hides a missed night for 25 hours.
+- It misses a night when the database was saved but a stored file was not. Only the job shows that.
+
 `LAST SUCCESS` should be less than a day old:
 
 ```bash
