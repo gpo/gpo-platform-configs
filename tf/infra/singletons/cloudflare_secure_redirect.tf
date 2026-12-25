@@ -42,9 +42,11 @@ locals {
     "/civicrm/asset/",
   ]
 
-  # Static files stay open, but not PHP under them: the old extern/url.php
-  # and open.php click-tracking scripts under /sites/ already fail, and
-  # Drupal's /core/*.php scripts are for staff.
+  # Static files stay open, but no path under them that names ".php"
+  # anywhere, or encodes a "p" or "h" in either case (%70, %68, %50, %48)
+  # the origin could decode into one: the old extern/url.php and open.php click-tracking scripts under
+  # /sites/ already fail, and Drupal's /core/*.php scripts are for staff.
+  # Other encodings, such as %20 in a file name, stay open.
   secure_redirect_static_prefixes = [
     # Drupal's public files: images in sent emails, and the styles the open
     # pages above load.
@@ -57,7 +59,7 @@ locals {
   ]
 
   secure_redirect_open_expression = format(
-    "(%s or ((%s) and not ends_with(lower(http.request.uri.path), \".php\")) or lower(http.request.uri.path) eq \"/favicon.ico\")",
+    "(%s or ((%s) and not (lower(http.request.uri.path) contains \".php\") and not (lower(http.request.uri.path) contains \"%%70\") and not (lower(http.request.uri.path) contains \"%%68\") and not (lower(http.request.uri.path) contains \"%%50\") and not (lower(http.request.uri.path) contains \"%%48\")) or lower(http.request.uri.path) eq \"/favicon.ico\")",
     join(" or ", [for p in local.secure_redirect_open_prefixes : format("starts_with(lower(http.request.uri.path), %q)", p)]),
     join(" or ", [for p in local.secure_redirect_static_prefixes : format("starts_with(lower(http.request.uri.path), %q)", p)]),
   )
