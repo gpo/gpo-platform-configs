@@ -1,0 +1,36 @@
+{
+  "stage": {
+    "statefulset": {
+      "hostname": "cedar.gpotoolsstage.ca",
+      "image_repository_uri": "northamerica-northeast2-docker.pkg.dev/gpo-eng-stage/gpo",
+      "receipts_disk_size": "8Gi"
+    },
+    "httproute": {
+      "hostname": "cedar.gpotoolsstage.ca",
+      "gateway_listener": "tls-tools"
+    },
+    "serviceaccount": {
+      "backup_service_account_email": "cedar-backup@gpo-eng-stage.iam.gserviceaccount.com"
+    },
+    "backup": {
+      "backup_bucket": "gpo-cedar-backups-stage"
+    }
+  },
+  "prod": {
+    "statefulset": {
+      "hostname": "cedar.gpotools.ca",
+      "image_repository_uri": "northamerica-northeast2-docker.pkg.dev/gpo-eng-prod/gpo",
+      "receipts_disk_size": "50Gi"
+    },
+    "httproute": {
+      "hostname": "cedar.gpotools.ca",
+      "gateway_listener": "tls"
+    },
+    "serviceaccount": {
+      "backup_service_account_email": "cedar-backup@gpo-eng-prod.iam.gserviceaccount.com"
+    },
+    "backup": {
+      "backup_bucket": "gpo-cedar-backups-prod"
+    }
+  }
+}

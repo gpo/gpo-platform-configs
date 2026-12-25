@@ -57,6 +57,7 @@ Read [docs/pull-requests.md](docs/pull-requests.md) before opening or merging an
 | Plan/apply workflow | [docs/stacks-and-state.md](docs/stacks-and-state.md) |
 | Open, review, or merge a PR | [docs/pull-requests.md](docs/pull-requests.md) |
 | Promote or roll back Cedar in prod | [docs/promoting-images.md](docs/promoting-images.md) |
+| Back up or restore Cedar (database and stored files) | [docs/cedar-backups.md](docs/cedar-backups.md) |
 
 ## Cloud agent sessions (Claude Code on the web)
 

@@ -1,0 +1,121 @@
+# genk8s:hash=f667d02417b5c24f1c5964694d2397b4
+# Nightly copy of the database and the stored files to the Montreal bucket.
+# Restore steps are in docs/cedar-backups.md.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cedar-backup
+spec:
+  # Not 02:00, which the clocks skip on one night in March.
+  schedule: "0 3 * * *"
+  timeZone: America/Toronto
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      # Also ends a pod that never starts. Without it, Forbid would skip every
+      # later night, and the pod would keep Cedar's disk on this node.
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            # Not "cedar": the Service sends web traffic to pods with that label.
+            app: cedar-backup
+        spec:
+          serviceAccountName: cedar-backup
+          restartPolicy: Never
+          # Cedar's disk attaches to one node at a time.
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+              - topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: cedar
+          # The user that owns Cedar's files.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            fsGroupChangePolicy: OnRootMismatch
+          volumes:
+          - name: backup
+            emptyDir: {}
+          - name: scripts
+            configMap:
+              name: cedar-backup-scripts
+          - name: receipts
+            persistentVolumeClaim:
+              claimName: receipts-cedar-app-0
+          initContainers:
+          - name: dump
+            # pg_dump refuses a server with a newer major version than its own.
+            image: postgres:18.1
+            command: ["bash", "/scripts/dump.sh"]
+            env:
+            - name: PGHOST
+              valueFrom:
+                secretKeyRef:
+                  name: cedar-app
+                  key: host
+            - name: PGPORT
+              valueFrom:
+                secretKeyRef:
+                  name: cedar-app
+                  key: port
+            - name: PGDATABASE
+              valueFrom:
+                secretKeyRef:
+                  name: cedar-app
+                  key: dbname
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef:
+                  name: cedar-app
+                  key: user
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cedar-app
+                  key: password
+            volumeMounts:
+            - name: backup
+              mountPath: /backup
+            - name: scripts
+              mountPath: /scripts
+            resources:
+              requests:
+                cpu: 50m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
+          containers:
+          - name: upload
+            image: google/cloud-sdk:596.0.2-slim
+            command: ["bash", "/scripts/upload.sh"]
+            env:
+            - name: BACKUP_BUCKET
+              value: gpo-cedar-backups-stage
+            - name: CLOUDSDK_CONFIG
+              value: /tmp/gcloud
+            # Uploading a large dump in parts needs permission to delete.
+            - name: CLOUDSDK_STORAGE_PARALLEL_COMPOSITE_UPLOAD_ENABLED
+              value: "False"
+            - name: CLOUDSDK_STORAGE_PROCESS_COUNT
+              value: "1"
+            volumeMounts:
+            - name: backup
+              mountPath: /backup
+              readOnly: true
+            - name: scripts
+              mountPath: /scripts
+            - name: receipts
+              mountPath: /data
+              readOnly: true
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+              limits:
+                memory: 512Mi
