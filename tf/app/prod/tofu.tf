@@ -41,3 +41,9 @@ provider "google" {
   project = data.terraform_remote_state.bootstrap.outputs.gcp_project_gpo_eng.id
   alias   = "gpo_eng"
 }
+
+# Only for the read access that cedar-promote needs to the stage registry.
+provider "google" {
+  project = "gpo-eng-stage"
+  alias   = "gpo_eng_stage"
+}
