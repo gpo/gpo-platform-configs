@@ -1,0 +1,20 @@
+# Cedar issues a whole batch of receipts in one request, which can take minutes.
+# Google's load balancer stops waiting after 30 seconds unless told otherwise.
+# Kept above the 300 seconds that Cedar's own web server allows
+# (proxy_read_timeout in gpo/cedar), so that one is the limit that counts.
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: cedar
+  namespace: cedar
+spec:
+  default:
+    timeoutSec: 600
+    # A policy without this block turns off the load balancer's request logs.
+    logging:
+      enabled: true
+      sampleRate: 1000000 # out of 1,000,000: every request
+  targetRef:
+    group: ""
+    kind: Service
+    name: cedar

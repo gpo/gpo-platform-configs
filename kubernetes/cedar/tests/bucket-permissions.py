@@ -1,15 +1,20 @@
 """Stands in front of a fake Cloud Storage server and refuses what the
 cedar-backup account may not do (tf/modules/app/cedar/backup.tf): it can create
 and list objects, but not replace, read, or delete them. Cloud Storage asks for
-the delete permission when an upload would replace an object."""
+the delete permission when an upload would replace an object. Also splits lists
+into pages, as Cloud Storage does: the fake server cuts them short instead.
+Usage: bucket-permissions.py <fake server's host> [objects per page] [pattern:
+refuse to create the objects whose name it matches]"""
 import http.client
 import json
 import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, parse_qsl, quote, urlencode, urlsplit
 
 UPSTREAM = sys.argv[1]
+PAGE = int(sys.argv[2]) if len(sys.argv) > 2 else 1000
+REFUSE = sys.argv[3] if len(sys.argv) > 3 else None
 
 
 def upstream(method, path, body=None, headers=None):
@@ -26,6 +31,21 @@ def upload_name(url, body):
     return json.loads(found.group(1)) if found else None
 
 
+def list_page(url):
+    query = dict(parse_qsl(url.query))
+    first = int(query.pop("pageToken", 0))
+    last = first + min(int(query.pop("maxResults", PAGE)), PAGE)
+    answer = upstream("GET", f"{url.path}?{urlencode(query)}")
+    listing = json.loads(answer.read())
+    items = listing.get("items", [])
+    if first > 0:
+        listing.pop("prefixes", None)
+    listing["items"] = items[first:last]
+    if last < len(items):
+        listing["nextPageToken"] = str(last)
+    return answer.status, {"Content-Type": "application/json"}, json.dumps(listing).encode()
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -39,6 +59,8 @@ class Handler(BaseHTTPRequestHandler):
         create = re.fullmatch(r"/(?:resumable/)?upload/storage/v1/b/([^/]+)/o", url.path)
         if self.command == "POST" and create:
             name = upload_name(url, body)
+            if REFUSE and re.match(REFUSE, name):
+                return "storage.objects.create"
             existing = upstream("GET", f"/storage/v1/b/{create[1]}/o/{quote(name, safe='')}")
             existing.read()
             return "storage.objects.delete" if existing.status == 200 else None
@@ -52,6 +74,8 @@ class Handler(BaseHTTPRequestHandler):
         if missing:
             message = f"cedar-backup does not have {missing} access"
             status, headers, data = 403, {}, json.dumps({"error": {"code": 403, "message": message}}).encode()
+        elif self.command == "GET" and re.fullmatch(r"/storage/v1/b/[^/]+/o", url.path):
+            status, headers, data = list_page(url)
         else:
             sent = {k: v for k, v in self.headers.items() if k.lower() not in ("transfer-encoding", "content-length")}
             # the fake server lacks the path gcloud starts large uploads on

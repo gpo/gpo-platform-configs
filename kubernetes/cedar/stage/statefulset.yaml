@@ -1,4 +1,4 @@
-# genk8s:hash=17eae80f668a07e98cef0e00946cbde8
+# genk8s:hash=e7c2753730ca1bd1bcef45f23a4cfc9e
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -70,6 +70,13 @@ spec:
           value: "https://cedar.gpotoolsstage.ca"
         - name: ARTIFACT_STORAGE_DIR
           value: "/data/artifacts"
+        # Memory covers a batch of 3,000 receipts. A batch also uses most of a
+        # processor, but a request that size would not fit on a node: with no
+        # limit, it takes whatever is spare.
+        resources:
+          requests:
+            cpu: 200m
+            memory: 400Mi
         readinessProbe:
           httpGet:
             path: /health
@@ -86,6 +93,10 @@ spec:
         ports:
         - containerPort: 8080
           name: http
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
         readinessProbe:
           httpGet:
             path: /healthz

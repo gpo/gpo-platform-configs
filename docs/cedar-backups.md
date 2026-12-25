@@ -43,6 +43,13 @@ Downloads go to `RESTORE_DIR`, outside this public repository. They hold every c
 
 ## Check that backups are running
 
+Google emails the address in `cedar_backup_alert_email` 25 hours after the last backup, which is around 4:00 am after a missed night, and again when a backup arrives. Until that second email, assume that no backup is being made: a daily reminder is set up, but it may not arrive. On the night the clocks go back, the alarm can be false, but only if the second email follows within half an hour.
+
+The email does not replace this check:
+
+- A backup run by hand counts too, so it hides a missed night for 25 hours.
+- It misses a night when the database was saved but a stored file was not. Only the job shows that.
+
 `LAST SUCCESS` should be less than a day old:
 
 ```bash
@@ -54,25 +61,38 @@ If it is not, read why:
 
 ```bash
 kubectl --context="${CONTEXT:?}" --namespace=cedar describe jobs --selector=app=cedar-backup
-kubectl --context="${CONTEXT:?}" --namespace=cedar logs --selector=app=cedar-backup --all-containers --prefix --tail=50
+kubectl --context="${CONTEXT:?}" --namespace=cedar logs --selector=app=cedar-backup --all-containers --prefix --tail=-1 | grep -v 'Copying file'
 ```
 
-`DeadlineExceeded` in the first means the backup could not start or took longer than 30 minutes; it leaves no log, and the logs shown are from other nights. The job needs Cedar running, and room beside it on the same node.
+`DeadlineExceeded` in the first means the backup could not start or took longer than 2 hours; it leaves no log, and the logs shown are from other nights. The job needs Cedar running, and room beside it on the same node. The database is saved first, and the next run carries on with the files that are left.
 
 `not uploaded, contents do not match the name` means a stored file is damaged, or was being written at that moment. Everything else was still uploaded. If the same file is named two nights in a row, it is damaged on the disk.
 
 ## Run a backup now
 
 ```bash
-kubectl --context="${CONTEXT:?}" --namespace=cedar create job --from=cronjob/cedar-backup cedar-backup-manual &&
-  kubectl --context="${CONTEXT:?}" --namespace=cedar wait --for=condition=complete job/cedar-backup-manual --timeout=30m
-kubectl --context="${CONTEXT:?}" --namespace=cedar logs job/cedar-backup-manual --all-containers
-kubectl --context="${CONTEXT:?}" --namespace=cedar delete job cedar-backup-manual
+kubernetes/cedar/oneoff/backup-now.sh "${CONTEXT:?}"
 ```
 
-It worked if you see `job.batch/cedar-backup-manual condition met`, and the log says `stored files:` with no `not uploaded` line.
+It worked if the last line is `the backup finished`. If the last line is `THE BACKUP FAILED`, the reason is above it.
 
-**Do this twice for each batch of receipts:** when the batch has been issued, before anyone sends it, and again once it has been sent. Ask whoever issues receipts to tell you both times. A large batch can show an error while Cedar is still issuing it. It is finished when **Refresh preview**, on the batch's first step, lists nothing, or the same receipts twice, a minute apart.
+Run one by hand:
+
+- **Right after CiviCRM's history is imported.** After a restore from an older dump, the import has to be run again.
+- **Twice for each batch of receipts:** when the batch has been issued, before anyone sends it, and again once it has been sent. Ask whoever issues receipts to tell you both times.
+
+Before each of those two, check that the batch has got that far:
+
+```bash
+pg psql --dbname=cedar <<'SQL'
+SELECT counter AS last_receipt,
+  (SELECT count(*) FROM email_message WHERE status IN ('QUEUED', 'SENDING')) AS emails_waiting
+FROM receipt_sequence WHERE prefix = 'GPO-';
+SQL
+```
+
+- **Issued:** `last_receipt` is the same twice, a minute apart. A large batch can show an error while Cedar is still issuing it. **Refresh preview**, on the batch's first step, lists what is left to issue, but if a work item opened during the batch it lists only work items: clear them, then refresh.
+- **Sent:** nothing is left under **Sending** in the batch's **Deliver** step, `emails_waiting` is 0, and every print batch is marked mailed.
 
 ## Download a dump
 
@@ -141,50 +161,62 @@ pg dropdb --if-exists cedar_check
 
    `--role=gpo` makes Cedar's own user the owner. Without it, Cedar cannot read its tables. If `pg_restore` fails, `cedar` is still empty: fix the cause and run only that command again.
 
-4. Find what Cedar gave out after the dump. This prints the last receipt number and contributor ID in the restored database, then in the damaged one, lists every receipt that differs, and saves what Cedar's change log recorded since the dump in `changes.txt`:
+4. Find what Cedar did after the dump:
 
    ```bash
-   cat > "${RESTORE_DIR:?}/receipts.sql" <<'SQL'
-   SELECT r."receiptNumber", r.status, r."deliveredAt" IS NOT NULL AS delivered, r."contactNameSnapshot" AS contributor, c."contributorId",
-     sum(a."amountCents") AS amount_cents, string_agg(a."contributionId", ' ' ORDER BY a."contributionId") AS contributions
-   FROM receipt r JOIN contact c ON c.id = r."contactId" LEFT JOIN receipt_allocation a ON a."receiptId" = r.id
-   GROUP BY r.id, c.id ORDER BY 1;
-   SQL
-   COUNTERS="SELECT counter AS last_receipt, (SELECT last_value FROM contact_contributor_id_seq) AS last_contributor FROM receipt_sequence WHERE prefix = 'GPO-'"
-   SINCE=$(pg psql --dbname=cedar --tuples-only --no-align --command="SELECT max(at) - interval '1 day' FROM change_log_entry")
-   CHANGES="SELECT at, \"subjectType\", \"subjectId\", reason, after FROM change_log_entry WHERE at > '${SINCE:?}' ORDER BY at, id"
-   for database in cedar cedar_damaged; do
-     pg psql --dbname="${database}" --command="${COUNTERS}"
-     pg psql --dbname="${database}" --csv < "${RESTORE_DIR:?}/receipts.sql" > "${RESTORE_DIR:?}/${database}.csv"
-     pg psql --dbname="${database}" --csv --command="${CHANGES}" > "${RESTORE_DIR:?}/${database}-changes.csv"
-   done
-   command diff "${RESTORE_DIR:?}/cedar-changes.csv" "${RESTORE_DIR:?}/cedar_damaged-changes.csv" > "${RESTORE_DIR:?}/changes.txt"
-   command diff "${RESTORE_DIR:?}/cedar.csv" "${RESTORE_DIR:?}/cedar_damaged.csv" | tee "${RESTORE_DIR:?}/differences.txt"
+   kubernetes/cedar/oneoff/compare-restored.sh "${CONTEXT:?}" "${RESTORE_DIR:?}"
    ```
 
-   If the damaged database is gone or cannot be read, ignore both files. List instead every receipt issued, sent, cancelled, or bounced since the dump, and what else was changed: ask everyone who uses Cedar, and check the email provider's log and the printed receipts. Changes that contributors made themselves, through an emailed link, cannot be listed, so tell the CFO they are lost. For step 5, take the higher of the number printed above for `cedar` and the highest on your list (`GPO-` receipt numbers only; the contributor ID is at the top right of each receipt), then add 100 to the receipt number and 1,000 to the contributor ID, in case you missed some.
+   It prints the last receipt number and contributor ID in each database, and writes these to `RESTORE_DIR`:
 
-5. Move both counters to the last numbers given out, or Cedar gives them to other people. For example, `402528` when the last receipt was `GPO-00402528`:
+   | File | Lists |
+   |---|---|
+   | `differences.txt` | Every receipt that differs. `<` lines are the restored database, `>` lines the damaged one. Contributions are shown by date and amount in cents |
+   | `unknown-numbers.txt` | Receipt numbers that were given out, but that no receipt has, even in the damaged database. Someone may hold one |
+   | `cancel-again.txt` | Receipts cancelled or replaced since the dump, which the restore makes valid again |
+   | `changes.txt` | Everything else in Cedar's change log since the dump |
+   | `held.txt` | The contributor IDs for step 11: everyone who may hold a receipt that the restored database lacks, and everyone on a receipt in `cancel-again.txt` |
+   | `held-sent.txt` | The same, without those whose lost receipts Cedar had not sent |
+
+   CiviCRM's receipts are left out unless Cedar changed them, and so is the import: step 9 brings them back.
+
+   **If it says `THE COMPARISON DID NOT FINISH`,** read the reason and run it again. Only if the damaged database is gone or cannot be read, make the lists by hand, which misses more. Ask everyone who uses Cedar, and check the email provider's log and the printed receipts. Changes that contributors made themselves, through an emailed link, cannot be listed, so tell the CFO they are lost. Write:
+
+   - a list for the CFO of every receipt issued, sent, cancelled, replaced, or bounced since the dump, and what else was changed;
+   - `held.txt`: the contributor ID of each receipt issued, cancelled, or replaced since the dump, from its top right corner, one a line;
+   - `cancel-again.txt`: the number of each receipt from before the dump that was cancelled or replaced after it, one a line, written like `GPO-00402528`. If there are none, make it empty.
+
+5. Move both counters to the last numbers given out, or Cedar gives them to other people. Use the two numbers that step 4 printed for the damaged database. For example, `402528` when the last receipt was `GPO-00402528`:
 
    ```bash
    LAST_RECEIPT=<receipt>
    LAST_CONTRIBUTOR=<contributor>
-   pg psql --dbname=cedar --set=ON_ERROR_STOP=1 \
-     --command="UPDATE receipt_sequence SET counter = ${LAST_RECEIPT:?} WHERE prefix = 'GPO-'" \
-     --command="SELECT setval('contact_contributor_id_seq', greatest(${LAST_CONTRIBUTOR:?}, (SELECT last_value FROM contact_contributor_id_seq)))"
+   pg psql --dbname=cedar --set=ON_ERROR_STOP=1 <<SQL
+   INSERT INTO receipt_sequence (prefix, counter, "updatedAt") VALUES ('GPO-', ${LAST_RECEIPT:?}, now())
+   ON CONFLICT (prefix) DO UPDATE SET counter = greatest(receipt_sequence.counter, EXCLUDED.counter), "updatedAt" = now();
+   SELECT counter AS last_receipt,
+     setval('contact_contributor_id_seq', greatest(${LAST_CONTRIBUTOR:?}, (SELECT last_value FROM contact_contributor_id_seq))) AS last_contributor
+   FROM receipt_sequence WHERE prefix = 'GPO-';
+   SQL
    ```
 
-   Expect `UPDATE 1` and the contributor number. Cedar's change log does not record this, so write down who did it, when, why, and both numbers.
+   Stop unless it prints `INSERT 0 1` and then exactly your two numbers. A higher one means that the restored database was already past yours. Cedar's change log does not record this, so write down who did it, when, why, and both numbers.
 
-6. Turn on Cedar's kill switch, so that it starts without issuing, emailing, or printing receipts:
+   If you made the lists by hand, start from the highest numbers you have: any that step 4 printed, for either database, and any on your lists (`GPO-` receipt numbers only). Add 100 to the receipt number and 1,000 to the contributor ID, in case you missed some.
+
+6. Turn on Cedar's kill switch, so that it starts without issuing, emailing, or printing receipts. The switch does not hold other emails, so this also stops every email that was waiting in the dump. Most of them have already been sent:
 
    ```bash
    pg psql --dbname=cedar --set=ON_ERROR_STOP=1 <<'SQL'
    INSERT INTO issuance_kill_switch (id, engaged, "engagedAt", reason, "updatedAt")
    VALUES ('singleton', true, now(), 'Restored from a backup: receipts are not accounted for', now())
    ON CONFLICT (id) DO UPDATE SET engaged = true, "engagedAt" = now(), reason = EXCLUDED.reason, "updatedAt" = now();
+   UPDATE email_message SET status = 'FAILED', "statusDetail" = 'stopped: restored from a backup', "claimedAt" = NULL
+   WHERE status IN ('QUEUED', 'SENDING');
    SQL
    ```
+
+   Stop unless it prints `INSERT 0 1` and `UPDATE` with the number of emails stopped. They are listed in Cedar as failed, under **Admin > Emails**.
 
 7. Start Cedar, which applies any newer migrations first:
 
@@ -193,15 +225,53 @@ pg dropdb --if-exists cedar_check
    kubectl --context="${CONTEXT:?}" --namespace=cedar rollout status statefulset/cedar-app --timeout=5m
    ```
 
+   A card payment that was still pending in the dump is confirmed with Stripe again, and its contributor gets a second payment confirmation.
+
 8. [List the missing files](#list-missing-files), and restore them if there are any.
 
-9. If the dump is older than the import of CiviCRM's history, run that import again (`docs/cedar/civicrm-import.md` in `gpo/cedar`). Then give `differences.txt` and `changes.txt`, or your list, to the party CFO. In `differences.txt`, `<` lines are the restored database and `>` lines the damaged one.
+9. If the dump is older than the import of CiviCRM's history, run that import again (`docs/cedar/civicrm-import.md` in `gpo/cedar`). It can raise the receipt counter: `receipt sequence` in its output shows the new number. If you made the lists by hand, and it did, do step 5 again with that number plus 100. Then [run a backup](#run-a-backup-now).
 
-   The CFO settles every line with Cedar's developers while the kill switch is still on. After a restore, a receipt cancelled since the dump is valid again, and Cedar can issue or send again what contributors already have. Cedar's user guide (`docs/cedar/user-guide` in `gpo/cedar`) covers corrections, replacements, and delivery.
+10. Give the lists to the party CFO, who settles every line with Cedar's developers. Cedar's user guide (`docs/cedar/user-guide` in `gpo/cedar`) covers each action. Start with these two:
 
-10. When the CFO says that everything is settled, turn the kill switch off in Cedar, under **Admin**. Cedar then sends any receipt email that was still queued in the dump.
+    - **Cancel every receipt in `cancel-again.txt` again.** Never reissue one instead: its contributor may already hold a replacement that Cedar has lost. Then refund again whatever was refunded since the dump, which `changes.txt` shows as `REFUNDED`.
+    - **Import from Qomon** (**Admin > Sweep**), if Cedar did so before. It brings back the contributions that came from there. Enter by hand only what is still missing after it.
 
-11. `cedar_damaged` holds the only copy of everything entered or changed after the dump, including changes to ridings and holidays, which Cedar does not log. Once all of it is back in Cedar or settled, and Cedar has been checked:
+    Cedar refuses some of the rest while the kill switch is on:
+
+    | Now | After step 12 |
+    |---|---|
+    | Cancel a receipt, and send its cancellation notice if the contributor has none | Reissue or replace a receipt |
+    | Enter contributors, payments, and contributions again | Issue a receipt, or record one issued outside Cedar |
+    | Correct a contribution that has no valid receipt. If it has one, cancel that first | Email or print receipts |
+
+    Add these contributor IDs to `held.txt`, one a line:
+
+    - whoever holds a number in `unknown-numbers.txt`, once you have found out;
+    - the new ID of each contributor who was added after the dump and has to be entered again.
+
+    Payments can be marked reviewed only one at a time. If a whole batch was lost before it was sent, and the CFO confirms that nobody was given those receipts, add those IDs to `held-sent.txt` and use it in step 11 instead. Cedar then issues the unsent receipts again, under new numbers.
+
+11. Hold the contributions whose receipts were lost, or Cedar issues a second receipt for them. Do this right before step 12, after everything in the **Now** column:
+
+    ```bash
+    kubernetes/cedar/oneoff/hold-payments.sh "${CONTEXT:?}" "${RESTORE_DIR:?}/held.txt"
+    ```
+
+    It marks their payments as not reviewed, as **Remove review** does in Cedar. Until someone marks a payment reviewed again, Cedar refuses every receipt for it, and every batch that would include it. Importing a payment file whose rows say `reviewed` also marks them, so do not import one until step 12 is done.
+
+    If it stops with an error, it has changed nothing. Cancel the receipts it names, or correct their numbers in `cancel-again.txt`, and run it again.
+
+    It also lists each `contributor_not_in_cedar`. Expect only the old IDs of contributors who were added after the dump. For any of them not entered again yet, do not mark their payments reviewed until their receipts are settled.
+
+12. When the CFO agrees, turn the kill switch off in Cedar, under **Admin > Kill switch**, and do what had to wait. Three things still need care:
+
+    - **Held payments.** The contributor may already have a receipt that Cedar does not know about. Settle one contributor at a time: mark the payments reviewed, then immediately do what the CFO decided:
+      - issue a new receipt, and tell the contributor that it cancels and replaces the one they have; or
+      - record the receipt they have as one issued outside Cedar. This works only if that receipt covers one contribution, and Cedar has no screen for it: a developer sends `receiptNumber`, `issueDate` (the date on the receipt), and `reason` to `POST /contributions/<id>/receipts/foreign`. Cedar refuses the number as printed, but accepts its digits without `GPO-`.
+    - **Receipts already emailed or mailed.** Cedar shows the ones sent since the dump as not sent, and the next **Send emails** or print batch sends them again, with the same numbers. In `differences.txt`, they are `f` under `delivered` on the `<` line, and `t` on the `>` line.
+    - **Other emails sent since the dump.** Cedar does not know about those pre-checks, update links, and cancellation notices either, so doing one of those steps again sends them again.
+
+13. `cedar_damaged` holds the only copy of everything entered or changed after the dump, including changes to ridings and holidays, which Cedar does not log. Once all of it is back in Cedar or settled, and Cedar has been checked:
 
     ```bash
     pg dropdb cedar_damaged
