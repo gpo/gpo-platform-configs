@@ -80,10 +80,8 @@ locals {
     local.secure_redirect_mode == "test" ? format("(http.cookie contains %q)", local.secure_redirect_test_cookie) : "",
   ]))
 
-  # Recurring-gift self-service: cancelling there changes only CiviCRM's
-  # record (the iATS extension's cancelSubscription returns TRUE without
-  # calling iATS), so a donor would be told they had cancelled while iATS
-  # kept charging. They go to the contact page instead.
+  # Recurring-gift self-service: changes there would land in the frozen
+  # CiviCRM only, so donors are sent to the contact page to make them.
   secure_redirect_recurring_prefixes = [
     "/civicrm/contribute/unsubscribe",
     "/civicrm/contribute/updatebilling",
