@@ -2,6 +2,10 @@ apiVersion: v1
 data:
   EMAIL_LIVE_SENDING_ALLOWED: 'false'
   EMAIL_PROVIDER: 'dev'
+  # Staging scheduling is opt-in and must only use sandbox Qomon settings.
+  SWEEP_SCHEDULE_ENABLED: 'false'
+  SWEEP_SCHEDULE_CRON: '0 2 * * *'
+  SWEEP_SCHEDULE_TIMEZONE: 'America/Toronto'
 kind: ConfigMap
 metadata:
   # this configmap is for things that are 1) static 2) not secret and 3) differ between prod / stage
