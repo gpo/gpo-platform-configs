@@ -144,7 +144,7 @@ A `CronJob` copies the database and the stored files to the backup bucket each n
 *   **A dump and a load of the Ontario addresses never overlap.** Both hold the same Postgres advisory lock. The dump waits up to 10 minutes for a load; a load refuses to start during a dump.
 *   **One damaged file does not stop the backup.** File names are the SHA-256 of their contents. The job uploads the dump and every good file, then fails so the damaged file is noticed.
 
-Restoring follows [docs/cedar-backups.md](../cedar-backups.md), with the operator's own GCP and cluster access. Before launch, an operator restores one stage dump into a scratch database and compares row counts.
+Restoring follows [docs/cedar-backups.md](../cedar-backups.md), with the GCP access of a project Owner and the operator's own cluster access. Before launch, an operator restores one stage dump into a scratch database and compares row counts.
 
 ### Risks and Mitigations
 
@@ -252,7 +252,7 @@ Steps 2, 3, 4, and 6 follow the stage-then-prod rule in docs/pull-requests.md: a
 2.  **`tf/modules/app/cedar/variables.tf`** (Modify). Add `environment` (string), `enable_ci` (bool, default `true`), and `backup_retention` (days to keep daily and monthly dumps).
 3.  **`tf/modules/app/cedar/ci.tf`** (Modify). Every resource takes `count = var.enable_ci ? 1 : 0`, with a `moved` block from each old address to `[0]`. Why: prod must have no `cedar-ci` account, and stage's must not be recreated.
 4.  **`tf/modules/app/cedar/outputs.tf`** (Modify). `ci_service_account_email` reads `one(google_service_account.ci[*].email)`. Add `backup_bucket` and `backup_service_account_email`.
-5.  **`tf/modules/app/cedar/backup.tf`** (Create). Bucket `gpo-cedar-backups-<env>` in `northamerica-northeast1` with `prevent_destroy`, one delete rule for `daily/`, and one for `monthly/`; service account `cedar-backup` with `roles/storage.objectCreator` and `roles/storage.legacyBucketReader` on it; a Workload Identity binding from Kubernetes service account `cedar/cedar-backup`.
+5.  **`tf/modules/app/cedar/backup.tf`** (Create). Bucket `gpo-cedar-backups-<env>` in `northamerica-northeast1` with `prevent_destroy`, one delete rule for `daily/`, and one for `monthly/`; service account `cedar-backup`; an access list for the bucket that gives `cedar-backup` `roles/storage.objectCreator` and `roles/storage.legacyBucketReader`, gives the project's Owners full access, and leaves out its Viewers and Editors; a Workload Identity binding from Kubernetes service account `cedar/cedar-backup`.
 6.  **`tf/app/stage/main.tf`** (Modify). Pass `environment = local.environment` and `backup_retention`.
 7.  **`tf/app/stage/outputs.tf`** (Modify). Add the `serviceaccount` and `backup` keys from the genk8s output table.
 8.  **`tf/infra/prod/main.tf`** and **`tf/infra/prod/outputs.tf`** (Modify). Add `module "github_oidc"` and output `github_workload_identity_pool_name`, matching `tf/infra/stage`.

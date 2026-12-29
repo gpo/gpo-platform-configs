@@ -12,11 +12,17 @@ The `cedar-backup` CronJob runs at 03:00 Toronto time. It dumps the database, th
 
 **What a loss costs:** up to a day. Losing the database loses the entries made since the last backup. Losing Cedar's disk loses the documents uploaded since then, which cannot be regenerated. Receipts issued and contributor IDs assigned since the backup are gone from Cedar while people still hold them, so [restoring the database](#restore-the-database) includes moving both counters past them.
 
-The backup account can add and list objects. It cannot replace, delete, or read them.
+| Who | Can |
+|---|---|
+| Owners of the project `gpo-eng-<env>` | Read, replace, and delete backups, and change this list |
+| The backup account | Add and list, not read, replace, or delete |
+| Anyone with a storage role on the whole project, such as Storage Admin | What that role allows: the bucket's own list cannot take it away |
+
+Viewers and Editors of the project cannot read, replace, or delete them.
 
 A dump and a load of the Ontario addresses never overlap: both take the same database lock. A dump waits up to 10 minutes for a load, and a load refuses to start during a dump.
 
-The commands below need your own `gcloud` login. Run them from the root of this repository, in a plain shell, because aliases for `rm`, `ls`, or `diff` change what they do:
+The commands below need the `gcloud` login of a project Owner. Run them from the root of this repository, in a plain shell, because aliases for `rm`, `ls`, or `diff` change what they do:
 
 ```bash
 zsh -f
@@ -67,6 +73,48 @@ kubectl --context="${CONTEXT:?}" --namespace=cedar logs --selector=app=cedar-bac
 `DeadlineExceeded` in the first means the backup could not start or took longer than 2 hours; it leaves no log, and the logs shown are from other nights. The job needs Cedar running, and room beside it on the same node. The database is saved first, and the next run carries on with the files that are left.
 
 `not uploaded, contents do not match the name` means a stored file is damaged, or was being written at that moment. Everything else was still uploaded. If the same file is named two nights in a row, it is damaged on the disk.
+
+## Send a test alert
+
+Do this after the alert is first applied, and whenever the address changes. Google has no test button, so this adds a second alert that is always on and emails the same address:
+
+```bash
+CHANNEL=$(gcloud monitoring policies list --project="gpo-eng-${ENVIRONMENT:?}" --format=json |
+  jq --raw-output '.[] | select(.displayName | startswith("Cedar: no backup last night")) | .notificationChannels[0] // empty')
+cat > "${RESTORE_DIR:?}/test-alert.json" <<'JSON'
+{
+  "displayName": "Cedar: TEST of the backup alert, nothing is wrong",
+  "documentation": {
+    "subject": "TEST of the Cedar backup alert, nothing is wrong",
+    "content": "This is a test. Nothing is wrong."
+  },
+  "combiner": "OR",
+  "conditions": [{
+    "displayName": "Always on",
+    "conditionPrometheusQueryLanguage": {
+      "query": "vector(1)",
+      "duration": "0s",
+      "evaluationInterval": "30s",
+      "disableMetricValidation": true
+    }
+  }]
+}
+JSON
+gcloud monitoring policies create --project="gpo-eng-${ENVIRONMENT:?}" \
+  --policy-from-file="${RESTORE_DIR:?}/test-alert.json" --notification-channels="${CHANNEL:?}"
+```
+
+An email with `TEST` in its subject should arrive within about 10 minutes. If the address is a group, check that every member got it. If nobody did, look in the group's pending messages and in spam: the group must accept mail from outside the organization.
+
+Then remove the test alert, whether or not the email came. This finds it by name, so it also works in a new terminal, after the settings above:
+
+```bash
+gcloud monitoring policies list --project="gpo-eng-${ENVIRONMENT:?}" --format=json |
+  jq --raw-output '.[] | select(.displayName | startswith("Cedar: TEST")) | .name' |
+  xargs -n 1 gcloud monitoring policies delete --quiet
+```
+
+This tests the address. It does not test whether the real alert notices a missed night.
 
 ## Run a backup now
 

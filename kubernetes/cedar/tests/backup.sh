@@ -83,10 +83,16 @@ CREATE INDEX ON address_register.street USING GIN (name gin_trgm_ops);
 SQL
 
 settings() {
-  # The fake bucket allows what these two roles do.
-  diff <(cat "${repo}"/tf/modules/app/cedar/*.tf | grep -o 'roles/storage\.[A-Za-z]*' | sort) \
-    <(printf '%s\n' roles/storage.legacyBucketReader roles/storage.objectCreator) || fail "the backup account's roles changed: it must not read, replace, or delete a backup"
-  ok "the backup account can only create and list"
+  # The fake bucket allows what the backup account's two roles do.
+  diff <(cat "${repo}"/tf/modules/app/cedar/*.tf | awk '$1 == "role" { role = $3 } $1 == "members" || ($1 == "member" && role ~ /roles\/storage\./) { print role, $3 } $1 == "policy_data" { print $1, $3 }') - <<'ACCESS' || fail "who can use the backup bucket changed: only the project's Owners may read or delete a backup"
+"roles/storage.legacyBucketOwner" ["projectOwner:${data.google_client_config.current.project}"]
+"roles/storage.legacyObjectOwner" ["projectOwner:${data.google_client_config.current.project}"]
+"roles/storage.objectCreator" [google_service_account.backup.member]
+"roles/storage.legacyBucketReader" [google_service_account.backup.member]
+policy_data data.google_iam_policy.backups.policy_data
+ACCESS
+  ! grep --quiet 'google_storage_bucket_iam_\(member\|binding\)' "${repo}"/tf/modules/app/cedar/*.tf || fail "a rule outside the bucket's access list would fight with it"
+  ok "the backup account can only create and list, and only Owners can read or delete"
 
   local claim; claim=$(yq '.spec.volumeClaimTemplates[0].metadata.name + "-" + .metadata.name + "-0"' "${cedar}/stage/statefulset.yaml")
   [[ $(yq '.spec.jobTemplate.spec.template.spec.volumes[] | select(.name == "receipts") | .persistentVolumeClaim.claimName' "${job}") == "${claim}" ]] || fail "the job does not mount Cedar's disk, ${claim}"
