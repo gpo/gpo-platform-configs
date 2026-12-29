@@ -24,6 +24,12 @@ variable "enable_ci" {
   description = "Create the account gpo/cedar CI deploys with. Off in prod, which only runs promoted images."
 }
 
+variable "backup_alert_email" {
+  type        = string
+  sensitive   = true
+  description = "Address that hears about a night without a backup. Sensitive, because plans are posted on a public repository."
+}
+
 variable "backup_retention" {
   type        = object({ daily_days = number, monthly_days = number })
   description = "Days to keep the nightly database dumps, and the one kept from each month. Uploaded files have no expiry."

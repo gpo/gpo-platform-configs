@@ -12,9 +12,10 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 1
-      # Also ends a pod that never starts. Without it, Forbid would skip every
-      # later night, and the pod would keep Cedar's disk on this node.
-      activeDeadlineSeconds: 1800
+      # Time for a large batch of new receipts. Also ends a pod that never
+      # starts. Without it, Forbid would skip every later night, and the pod
+      # would keep Cedar's disk on this node.
+      activeDeadlineSeconds: 7200
       template:
         metadata:
           labels:

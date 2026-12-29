@@ -40,18 +40,41 @@ resource "google_service_account" "backup" {
   display_name = "Cedar nightly backup"
 }
 
-# Create and list only. The account cannot overwrite, delete, or read a backup,
-# so nothing that runs in the cluster can damage one.
-resource "google_storage_bucket_iam_member" "backup_writer" {
-  bucket = google_storage_bucket.backups.name
-  role   = "roles/storage.objectCreator"
-  member = google_service_account.backup.member
+# The bucket's whole access list. By default, Google also lets everyone with the
+# project's Viewer role read the dumps, and everyone with Editor delete them.
+#
+# The backup account can only create and list. It cannot overwrite, delete, or
+# read a backup, so nothing that runs in the cluster can damage one.
+data "google_iam_policy" "backups" {
+  binding {
+    role    = "roles/storage.legacyBucketOwner"
+    members = ["projectOwner:${data.google_client_config.current.project}"]
+  }
+
+  binding {
+    role    = "roles/storage.legacyObjectOwner"
+    members = ["projectOwner:${data.google_client_config.current.project}"]
+  }
+
+  binding {
+    role    = "roles/storage.objectCreator"
+    members = [google_service_account.backup.member]
+  }
+
+  binding {
+    role    = "roles/storage.legacyBucketReader"
+    members = [google_service_account.backup.member]
+  }
 }
 
-resource "google_storage_bucket_iam_member" "backup_lister" {
-  bucket = google_storage_bucket.backups.name
-  role   = "roles/storage.legacyBucketReader"
-  member = google_service_account.backup.member
+resource "google_storage_bucket_iam_policy" "backups" {
+  bucket      = google_storage_bucket.backups.name
+  policy_data = data.google_iam_policy.backups.policy_data
+
+  # Destroying this empties the list, which would lock out the Owners too.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "google_service_account_iam_member" "backup_wi_user" {
