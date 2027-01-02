@@ -5,7 +5,7 @@ output "cedar" {
       image_repository_uri = data.terraform_remote_state.infra.outputs.image_repository_uri
       hostname             = module.cedar.hostname
       # Kubernetes refuses to change the size on an existing StatefulSet.
-      receipts_disk_size = "50Gi"
+      receipts_disk_size = "20Gi"
     }
     httproute = {
       hostname         = module.cedar.hostname
