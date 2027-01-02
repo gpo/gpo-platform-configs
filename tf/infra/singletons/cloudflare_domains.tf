@@ -149,11 +149,7 @@ resource "cloudflare_ruleset" "www_gpo_ca_redirect" {
       action      = "redirect"
       description = rules.value.description
       enabled     = local.secure_redirect_mode != "off"
-      expression = length(rules.value.prefixes) == 0 ? local.secure_redirect_gate : format(
-        "%s and (%s)",
-        local.secure_redirect_gate,
-        join(" or ", [for p in rules.value.prefixes : format("starts_with(lower(http.request.uri.path), %q)", p)]),
-      )
+      expression  = rules.value.match == "" ? local.secure_redirect_gate : "${local.secure_redirect_gate} and (${rules.value.match})"
 
       action_parameters {
         from_value {

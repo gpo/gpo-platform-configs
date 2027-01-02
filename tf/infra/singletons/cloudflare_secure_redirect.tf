@@ -12,6 +12,7 @@ locals {
   secure_redirect_mode = "off"
 
   secure_redirect_donate_url  = "https://gpo.ca/donate/"
+  secure_redirect_riding_url  = "https://gpo.ca/donate-locally/"
   secure_redirect_contact_url = "https://gpo.ca/contact/"
   # Most links to the secure site are petitions, so the rest land here.
   secure_redirect_default_url = "https://gpo.ca/take-action/"
@@ -40,6 +41,8 @@ locals {
     "/civicrm/file",
     # Scripts and styles CiviCRM builds for the open pages.
     "/civicrm/asset/",
+    # Help Scout's contact sidebar, which only reads.
+    "/integrations/helpscout_app",
   ]
 
   # Static files stay open, but no path under them that names ".php"
@@ -96,26 +99,67 @@ locals {
     "/civicrm/iatsjson",
     "/iframe.php/civicrm/contribute/",
     "/donate",
-    "/support-mike",
   ]
 
+  # Giving to one riding: the page that redirects to gpo.ca's own, and the
+  # riding association (148) and candidate (202) contribution pages. Their
+  # links carry ?riding=, which gpo.ca's page reads.
+  secure_redirect_riding_expression = join(" or ", [
+    "starts_with(lower(http.request.uri.path), \"/donate-locally\")",
+    "(lower(http.request.uri.path) contains \"/civicrm/contribute/transact\" and (any(http.request.uri.args[\"id\"][*] eq \"148\") or any(http.request.uri.args[\"id\"][*] eq \"202\")))",
+  ])
+
+  secure_redirect_donate_expression = join(" or ", [
+    for p in local.secure_redirect_donate_prefixes : format("starts_with(lower(http.request.uri.path), %q)", p)
+  ])
+
+  # Drops CiviCRM-only parameters: these requests go on without their query.
+  secure_redirect_drop_query_expression = "http.request.uri.query contains \"cs=\""
+
+  # match "" matches every path. The first matching rule wins.
   secure_redirect_rules = [
     {
       description = "302 secure.gpo.ca recurring-gift pages -> gpo.ca contact"
-      prefixes    = local.secure_redirect_recurring_prefixes
+      match       = join(" or ", [for p in local.secure_redirect_recurring_prefixes : format("starts_with(lower(http.request.uri.path), %q)", p)])
       target      = local.secure_redirect_contact_url
       keep_query  = false
     },
     {
+      description = "302 secure.gpo.ca support-mike -> gpo.ca Guelph giving"
+      match       = "starts_with(lower(http.request.uri.path), \"/support-mike\")"
+      # Keeping the visitor's query would replace the riding.
+      target     = "${local.secure_redirect_riding_url}?riding=33"
+      keep_query = false
+    },
+    {
+      description = "302 secure.gpo.ca riding giving, CiviCRM-only parameters -> gpo.ca donate-locally"
+      match       = "(${local.secure_redirect_riding_expression}) and ${local.secure_redirect_drop_query_expression}"
+      target      = local.secure_redirect_riding_url
+      keep_query  = false
+    },
+    {
+      description = "302 secure.gpo.ca riding giving -> gpo.ca donate-locally"
+      match       = local.secure_redirect_riding_expression
+      target      = local.secure_redirect_riding_url
+      # Carries ?riding= and ?source= through.
+      keep_query = true
+    },
+    {
+      description = "302 secure.gpo.ca contribution pages, CiviCRM-only parameters -> gpo.ca donate"
+      match       = "(${local.secure_redirect_donate_expression}) and ${local.secure_redirect_drop_query_expression}"
+      target      = local.secure_redirect_donate_url
+      keep_query  = false
+    },
+    {
       description = "302 secure.gpo.ca contribution pages -> gpo.ca donate"
-      prefixes    = local.secure_redirect_donate_prefixes
+      match       = local.secure_redirect_donate_expression
       target      = local.secure_redirect_donate_url
       # Carries ?source= codes through to the donate page.
       keep_query = true
     },
     {
       description = "302 secure.gpo.ca public pages -> gpo.ca"
-      prefixes    = []
+      match       = ""
       target      = local.secure_redirect_default_url
       keep_query  = false
     },
