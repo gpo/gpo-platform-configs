@@ -44,4 +44,4 @@ module "example_ca_no_email" {
 }
 ```
 
-Skip it for `gpo.ca`, which sends real mail (Google Workspace, SendGrid, Brevo).
+Skip it for `gpo.ca`, which sends real mail (Google Workspace, SendGrid, Brevo, Resend).

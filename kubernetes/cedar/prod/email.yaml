@@ -1,0 +1,28 @@
+# Turns on real email. While the cedar-email secret in Google Secret Manager has
+# no value, or lacks one of the three keys, no Kubernetes Secret is created and
+# Cedar keeps the settings in configmap.yaml, which send nothing. Once it is
+# created, its settings replace those the next time the pod starts.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: cedar-email
+  namespace: cedar
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: main
+    kind: ClusterSecretStore
+  target:
+    name: cedar-email
+    template:
+      data:
+        EMAIL_PROVIDER: resend
+        # Lets an administrator turn sending on under Admin > Emails; it is off
+        # until one does.
+        EMAIL_LIVE_SENDING_ALLOWED: 'true'
+        EMAIL_FROM: "{{ .EMAIL_FROM }}"
+        RESEND_API_KEY: "{{ .RESEND_API_KEY }}"
+        RESEND_WEBHOOK_SECRET: "{{ .RESEND_WEBHOOK_SECRET }}"
+  dataFrom:
+  - extract:
+      key: cedar-email

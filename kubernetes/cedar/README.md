@@ -79,6 +79,39 @@ kubectl --context=gke_gpo-eng-prod_northamerica-northeast2-a_gpo-prod --namespac
 
 `NotFound` means it was already gone.
 
+## Real email
+
+Production sends through Resend when all three of these are true. Until then, Cedar marks each email as sent and each receipt as delivered, and sends nothing.
+
+| What | Where |
+|---|---|
+| The `cedar-email` secret has a value | Google Secret Manager, project `gpo-eng-prod`; `prod/email.yaml` copies it into the cluster |
+| Cedar has restarted since | It reads the settings only when it starts |
+| **Send real email** is on | Cedar, **Admin > Emails** |
+
+To stop sending, turn that switch off. Cedar looks at it every 15 seconds, and finishes the emails it has already picked up, at most 50.
+
+To add or replace the key, run this in your own terminal, not through an AI session. It asks for the sender, the API key, and the webhook's signing secret:
+
+```sh
+kubernetes/cedar/oneoff/email-secret.sh
+```
+
+Then copy the new value into the cluster. The second command should print a time in the last minute, in UTC, and `SecretSynced`:
+
+```sh
+CONTEXT=gke_gpo-eng-prod_northamerica-northeast2-a_gpo-prod
+kubectl --context="${CONTEXT}" --namespace=cedar annotate externalsecret cedar-email force-sync="$(date +%s)" --overwrite
+kubectl --context="${CONTEXT}" --namespace=cedar get externalsecret cedar-email --output=jsonpath='{.status.refreshTime} {.status.conditions[0].reason}{"\n"}'
+```
+
+Restart Cedar so that it reads the new value, but not during an import or while a batch of receipts is being issued:
+
+```sh
+kubectl --context="${CONTEXT}" --namespace=cedar rollout restart statefulset/cedar-app
+kubectl --context="${CONTEXT}" --namespace=cedar rollout status statefulset/cedar-app --timeout=5m
+```
+
 ## Grow the disk for stored files
 
 `receipts_disk_size` in `tf/app/<env>/outputs.tf` sets the size when an environment is created. Kubernetes refuses to change it on an existing StatefulSet, so leave it alone and grow the live disk instead. A disk can grow but not shrink.
