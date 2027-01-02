@@ -69,13 +69,15 @@ spec:
           value: "https://${hostname}"
         - name: ARTIFACT_STORAGE_DIR
           value: "/data/artifacts"
-        # Memory covers a batch of 3,000 receipts. A batch also uses most of a
-        # processor, but a request that size would not fit on a node: with no
-        # limit, it takes whatever is spare.
+        # Most of the memory is for the CiviCRM import, which runs in this
+        # container beside the server and can use more than this. A batch of
+        # 3,000 receipts needs 400Mi and most of a processor, but a processor
+        # request that size would not fit on a node: with no limit, it takes
+        # whatever is spare.
         resources:
           requests:
             cpu: 200m
-            memory: 400Mi
+            memory: 1Gi
         readinessProbe:
           httpGet:
             path: /health
