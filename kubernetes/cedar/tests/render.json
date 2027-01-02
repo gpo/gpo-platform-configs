@@ -20,7 +20,7 @@
     "statefulset": {
       "hostname": "cedar.gpotools.ca",
       "image_repository_uri": "northamerica-northeast2-docker.pkg.dev/gpo-eng-prod/gpo",
-      "receipts_disk_size": "50Gi"
+      "receipts_disk_size": "20Gi"
     },
     "httproute": {
       "hostname": "cedar.gpotools.ca",

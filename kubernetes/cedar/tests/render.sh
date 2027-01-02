@@ -39,7 +39,7 @@ echo "ok: the committed stage files match the templates"
 for file in "${work}"/kubernetes/cedar/prod/*.yaml; do
   name=$(basename "${file}")
   sed -e 's/gpo-eng-prod/gpo-eng-stage/g' -e 's/gpo-cedar-backups-prod/gpo-cedar-backups-stage/' \
-    -e 's/cedar\.gpotools\.ca/cedar.gpotoolsstage.ca/' -e 's/storage: 50Gi/storage: 8Gi/' -e 's/sectionName: tls$/sectionName: tls-tools/' \
+    -e 's/cedar\.gpotools\.ca/cedar.gpotoolsstage.ca/' -e 's/storage: 20Gi/storage: 8Gi/' -e 's/sectionName: tls$/sectionName: tls-tools/' \
     -e "s/:${sha}\$/:staging/" "${file}" | grep -v '^# genk8s:hash=' > "${work}/prod-as-stage"
   grep -v '^# genk8s:hash=' "${cedar}/stage/${name}" | diff - "${work}/prod-as-stage" \
     || fail "prod/${name} differs from stage by more than its settings"

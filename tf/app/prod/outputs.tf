@@ -1,3 +1,25 @@
+output "cedar" {
+  description = "All outputs required for kubernetes/cedar."
+  value = {
+    statefulset = {
+      image_repository_uri = data.terraform_remote_state.infra.outputs.image_repository_uri
+      hostname             = module.cedar.hostname
+      # Kubernetes refuses to change the size on an existing StatefulSet.
+      receipts_disk_size = "20Gi"
+    }
+    httproute = {
+      hostname         = module.cedar.hostname
+      gateway_listener = "tls" # in kubernetes/gateway/prod/gateway.yaml
+    }
+    serviceaccount = {
+      backup_service_account_email = module.cedar.backup_service_account_email
+    }
+    backup = {
+      backup_bucket = module.cedar.backup_bucket
+    }
+  }
+}
+
 output "grassroots" {
   description = "All outputs required for kubernetes/grassroots."
   sensitive   = true

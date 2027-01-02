@@ -81,11 +81,28 @@ kubectl --context=gke_gpo-eng-prod_northamerica-northeast2-a_gpo-prod --namespac
 
 ## Grow the disk for stored files
 
-`receipts_disk_size` in `tf/app/<env>/outputs.tf` sets the size when an environment is created. Kubernetes refuses to change it on an existing StatefulSet, and a disk can grow but not shrink. To grow a live one, patch the claim; Cedar keeps running:
+`receipts_disk_size` in `tf/app/<env>/outputs.tf` sets the size when an environment is created. Kubernetes refuses to change it on an existing StatefulSet, so leave it alone and grow the live disk instead. A disk can grow but not shrink.
 
-```sh
-kubectl --namespace=cedar patch pvc receipts-cedar-app-0 --patch='{"spec":{"resources":{"requests":{"storage":"100Gi"}}}}'
-```
+1. Check that the storage class lets a disk grow. This should print `true`:
+
+   ```sh
+   CONTEXT=gke_gpo-eng-prod_northamerica-northeast2-a_gpo-prod
+   kubectl --context="${CONTEXT}" get storageclass standard --output=jsonpath='{.allowVolumeExpansion}{"\n"}'
+   ```
+
+2. Ask for the new full size. Cedar keeps running:
+
+   ```sh
+   kubectl --context="${CONTEXT}" --namespace=cedar patch pvc receipts-cedar-app-0 --patch='{"spec":{"resources":{"requests":{"storage":"50Gi"}}}}'
+   ```
+
+3. Check again after a few minutes. Cedar should see the new size:
+
+   ```sh
+   kubectl --context="${CONTEXT}" --namespace=cedar exec cedar-app-0 --container=api -- df -h /data
+   ```
+
+If the disk is ever lost, its replacement starts at `receipts_disk_size` again. Grow it before you copy the files back.
 
 ## Tests
 

@@ -1,3 +1,17 @@
+module "cedar" {
+  source                             = "../../modules/app/cedar"
+  environment                        = local.environment
+  cloudflare_zone                    = data.terraform_remote_state.infra.outputs.cloudflare_zone_gpo_tools
+  ingress_ip_address                 = data.terraform_remote_state.infra.outputs.gke_ingress_ip
+  github_workload_identity_pool_name = data.terraform_remote_state.infra.outputs.github_workload_identity_pool_name
+  enable_ci                          = false
+  backup_retention                   = { daily_days = 30, monthly_days = 2192 } # six years
+  backup_alert_email                 = data.sops_file.secrets.data["cedar_backup_alert_email"]
+  providers = {
+    google = google.gpo_eng
+  }
+}
+
 module "grassroots" {
   source             = "../../modules/app/grassroots"
   cloudflare_zone    = data.terraform_remote_state.infra.outputs.cloudflare_zone_gpo_tools

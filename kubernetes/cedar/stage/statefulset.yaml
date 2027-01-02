@@ -1,4 +1,4 @@
-# genk8s:hash=e7c2753730ca1bd1bcef45f23a4cfc9e
+# genk8s:hash=f352e16c1e20c45594980c2722ba525e
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -70,13 +70,15 @@ spec:
           value: "https://cedar.gpotoolsstage.ca"
         - name: ARTIFACT_STORAGE_DIR
           value: "/data/artifacts"
-        # Memory covers a batch of 3,000 receipts. A batch also uses most of a
-        # processor, but a request that size would not fit on a node: with no
-        # limit, it takes whatever is spare.
+        # Most of the memory is for the CiviCRM import, which runs in this
+        # container beside the server and can use more than this. A batch of
+        # 3,000 receipts needs 400Mi and most of a processor, but a processor
+        # request that size would not fit on a node: with no limit, it takes
+        # whatever is spare.
         resources:
           requests:
             cpu: 200m
-            memory: 400Mi
+            memory: 1Gi
         readinessProbe:
           httpGet:
             path: /health
