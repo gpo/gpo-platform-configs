@@ -12,6 +12,7 @@ locals {
   secure_redirect_mode = "off"
 
   secure_redirect_donate_url  = "https://gpo.ca/donate/"
+  secure_redirect_join_url    = "https://gpo.ca/join/"
   secure_redirect_riding_url  = "https://gpo.ca/donate-locally/"
   secure_redirect_contact_url = "https://gpo.ca/contact/"
   # Most links to the secure site are petitions, so the rest land here.
@@ -76,8 +77,11 @@ locals {
   # signed-out visitors one too.
   secure_redirect_staff_expression = format("(http.cookie contains %q)", "gpo_staff=${random_password.secure_redirect_staff_cookie.result}")
 
+  # Plain http requests are left to the site's own redirect to https, where a
+  # staff browser sends its cookie: the cookie is set as secure.
   secure_redirect_gate = join(" and ", compact([
     "(http.host eq \"secure.gpo.ca\")",
+    "ssl",
     "not ${local.secure_redirect_staff_expression}",
     "not (${local.secure_redirect_open_expression} and ${local.secure_redirect_safe_path_expression})",
     local.secure_redirect_mode == "test" ? format("(http.cookie contains %q)", local.secure_redirect_test_cookie) : "",
@@ -109,11 +113,15 @@ locals {
     "(lower(http.request.uri.path) contains \"/civicrm/contribute/transact\" and (any(http.request.uri.args[\"id\"][*] eq \"148\") or any(http.request.uri.args[\"id\"][*] eq \"202\")))",
   ])
 
+  # The membership form.
+  secure_redirect_join_expression = "(lower(http.request.uri.path) contains \"/civicrm/contribute/transact\" and any(http.request.uri.args[\"id\"][*] eq \"23\"))"
+
   secure_redirect_donate_expression = join(" or ", [
     for p in local.secure_redirect_donate_prefixes : format("starts_with(lower(http.request.uri.path), %q)", p)
   ])
 
-  # Drops CiviCRM-only parameters: these requests go on without their query.
+  # Drops CiviCRM-only parameters: these requests go on without their query,
+  # so a mailed link with a checksum loses its ?riding= and ?source= too.
   secure_redirect_drop_query_expression = "http.request.uri.query contains \"cs=\""
 
   # match "" matches every path. The first matching rule wins.
@@ -142,6 +150,19 @@ locals {
       match       = local.secure_redirect_riding_expression
       target      = local.secure_redirect_riding_url
       # Carries ?riding= and ?source= through.
+      keep_query = true
+    },
+    {
+      description = "302 secure.gpo.ca membership form, CiviCRM-only parameters -> gpo.ca join"
+      match       = "${local.secure_redirect_join_expression} and ${local.secure_redirect_drop_query_expression}"
+      target      = local.secure_redirect_join_url
+      keep_query  = false
+    },
+    {
+      description = "302 secure.gpo.ca membership form -> gpo.ca join"
+      match       = local.secure_redirect_join_expression
+      target      = local.secure_redirect_join_url
+      # Carries ?source= codes through.
       keep_query = true
     },
     {
